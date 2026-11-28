@@ -152,33 +152,31 @@ export class MessageService {
   }
 
   async deleteMessage(messageId: Uuid): Promise<boolean> {
-    return this.db.orm.transaction(async (transaction) => {
-      const [row] = await transaction
-        .delete(messages)
-        .where(and(eq(messages.id, messageId), eq(messages.deletable, 1)))
-        .returning({ id: messages.id, chatId: messages.chatId, attachment: messages.attachment });
-
-      if (!row) return false;
-      await this.deleteMessageAttachment(row);
-      return true;
+    const [row] = await this.db.orm
+      .delete(messages)
+      .where(and(eq(messages.id, messageId), eq(messages.deletable, 1)))
+      .returning({ id: messages.id, chatId: messages.chatId, attachment: messages.attachment });
+    if (!row) return false;
+    void this.deleteMessageAttachment(row).catch((error) => {
+      console.error(`Failed to delete attachment for message ${messageId}.`, error);
     });
+    return true;
   }
 
   async deleteBatch(messageIds: Uuid[]): Promise<Uuid[]> {
-    if (!messageIds.length) return [];
-
-    return this.db.orm.transaction(async (transaction) => {
-      const rows = await transaction
+    if (!messageIds.length) return []; 
+      const rows = await this.db.orm
         .delete(messages)
         .where(and(inArray(messages.id, messageIds), eq(messages.deletable, 1)))
         .returning({ id: messages.id, chatId: messages.chatId, attachment: messages.attachment });
 
       for (const row of rows) {
-        await this.deleteMessageAttachment(row);
+        void this.deleteMessageAttachment(row).catch((error) => {
+          console.error(`Failed to delete attachment for message ${row.id}.`, error);
+        });
       }
 
       return rows.map((row) => row.id);
-    });
   }
 
   async editBatch(batch: CommitMessagePayload[]): Promise<Uuid[]> {
