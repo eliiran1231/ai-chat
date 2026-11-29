@@ -41,10 +41,21 @@ export interface SaveChatFileRequest {
 
 export interface DeleteFileRequest {
   chatId: string;
-  fileName: string;
+  attachmentID: string;
 }
 
 export interface ReadChatFileResult {
   file: SavedChatFile;
   bytes: Uint8Array;
+}
+
+export interface ReadChatFileRequest {
+  chatId: string;
+  attachmentID: string;
+  offset: number;
+}
+
+export interface ReadChatFileChunk {
+  bytes: Uint8Array;
+  done: boolean;
 }

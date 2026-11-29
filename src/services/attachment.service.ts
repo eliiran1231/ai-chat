@@ -4,6 +4,8 @@ import {
   FILE_CHANNELS,
   type DeleteFileRequest,
   type ListedChatFile,
+  type ReadChatFileChunk,
+  type ReadChatFileRequest,
   type SavedChatFile,
   type SaveChatFileRequest,
 } from '../../shared/files/ChatFile';
@@ -25,11 +27,41 @@ export class AttachmentService {
   }
 
   async deleteAttachment(chatId: string, attachmentID: string): Promise<void> {
-    const request: DeleteFileRequest = { chatId, fileName: attachmentID };
+    const request: DeleteFileRequest = { chatId, attachmentID };
     return this.electronService.invoke<void>(FILE_CHANNELS.delete, request);
   }
 
   async listAttachments(chatId: string): Promise<ListedChatFile[]> {
     return this.electronService.invoke<ListedChatFile[]>(FILE_CHANNELS.list, chatId);
+  }
+
+  async readAttachment(chatId: string, attachmentID: string): Promise<ReadableStream<Uint8Array>> {
+    let offset = 0;
+    let cancelled = false;
+
+    return new ReadableStream<Uint8Array>(
+      {
+        pull: async (controller) => {
+          const request: ReadChatFileRequest = { chatId, attachmentID, offset };
+          const chunk = await this.electronService.invoke<ReadChatFileChunk>(
+            FILE_CHANNELS.read,
+            request,
+          );
+          // An in-flight IPC read may finish after the consumer cancels.
+          if (cancelled) return;
+
+          if (chunk.bytes.byteLength > 0) {
+            offset += chunk.bytes.byteLength;
+            controller.enqueue(chunk.bytes);
+          }
+          if (chunk.done) controller.close();
+        },
+        cancel: () => {
+          cancelled = true;
+        },
+      },
+      // Read only when the consumer requests another chunk.
+      { highWaterMark: 0 },
+    );
   }
 }

@@ -4,7 +4,9 @@
     [onFileSelected]="chat().onFileSelected"
     [onFileCanceled]="chat().onFileCanceled"
     [initialCaption]="chat().draftMessage()"
-    (submitted)="closePreviewPageAndAttachedFileSaved(); sendMessage($event.value, $event.options)"
+    (submitted)="
+      closePreviewPageAndAttachedFileSaved($event.file); sendMessage($event.value, $event.options)
+    "
     (closed)="closePreviewAndCancelFile($event)"
   ></app-file-preview-component>
 } @else {

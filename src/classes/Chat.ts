@@ -16,15 +16,15 @@ export type Avatar = {
 };
 
 export type ChatOptions = {
-  status?: string,
-  avatar?: Avatar,
+  status?: string;
+  avatar?: Avatar;
   subtitle?: string;
   timeLabel?: string;
   unreadCount?: number;
   highlightTime?: boolean;
   avatarRing?: boolean;
   tipLabel?: string;
-}
+};
 
 export class Chat extends SyncedEntity {
   readonly id: Signal<Uuid>;
@@ -39,7 +39,11 @@ export class Chat extends SyncedEntity {
   readonly draftMessage: WritableSignal<string>;
   readonly messages: WritableSignal<Message[]>;
   readonly avatar: SyncedSignal<Avatar>;
-  readonly isRead = computed(() => this.unreadCount() === 0 && this.messages().every((message) => message.status() === MessageStatus.Read));
+  readonly isRead = computed(
+    () =>
+      this.unreadCount() === 0 &&
+      this.messages().every((message) => message.status() === MessageStatus.Read),
+  );
   readonly supporter: Supporter;
   readonly active: WritableSignal<boolean> = signal(false);
   readonly user: Client;
@@ -51,7 +55,7 @@ export class Chat extends SyncedEntity {
   markAsRead() {
     this.unreadCount.set(0);
     for (let message of this.messages()) {
-      if(message.from()?.type == "supporter") message.status.set(MessageStatus.Read);
+      if (message.from()?.type == 'supporter') message.status.set(MessageStatus.Read);
     }
   }
 
@@ -66,7 +70,9 @@ export class Chat extends SyncedEntity {
     this.id = signal(id);
     this.name = syncedSignal(name);
     this.status = syncedSignal(options.status ?? '');
-    this.avatar = syncedSignal(options.avatar ?? { type: 'text', value: name.slice(0, 2).toUpperCase() });
+    this.avatar = syncedSignal(
+      options.avatar ?? { type: 'text', value: name.slice(0, 2).toUpperCase() },
+    );
     this.messages = signal([]);
     this.supporter = supporter;
     this.supporter.setChat(this);
@@ -80,7 +86,7 @@ export class Chat extends SyncedEntity {
     this.highlightTime = syncedSignal(options.highlightTime ?? false);
     this.avatarRing = syncedSignal(options.avatarRing ?? false);
     this.tipLabel = syncedSignal(options.tipLabel ?? '');
-    this.initSync()
+    this.initSync();
   }
 
   readonly onFileSelected = (file: File): Promise<string> => {
@@ -90,7 +96,9 @@ export class Chat extends SyncedEntity {
   readonly onFileCanceled = (fileId: string | undefined): Promise<void> =>
     this.manager.onFileCanceled(fileId);
 
-  delete(){
+  readonly onFileSubmited = (file: File): Promise<void> => this.manager.onFileSubmited(file);
+
+  delete() {
     return this.manager.requestDelete();
   }
 

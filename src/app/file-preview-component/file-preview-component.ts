@@ -51,7 +51,7 @@ export class FilePreviewComponent {
   }
 
   closed = output<string | undefined>();
-  submitted = output<{ value: string; options?: MessageOptions }>();
+  submitted = output<{ value: string; options?: MessageOptions; file: File }>();
 
   closePreview(): void {
     this.closed.emit(this.fileInfo()?.url);
@@ -59,7 +59,11 @@ export class FilePreviewComponent {
 
   submitFile(message: string): void {
     const attachment = this.fileInfo();
-    this.submitted.emit({ value: message, options: attachment ? { attachment } : undefined });
+    this.submitted.emit({
+      value: message,
+      options: attachment ? { attachment } : undefined,
+      file: this.currentFile(),
+    });
     this.caption.set('');
   }
 

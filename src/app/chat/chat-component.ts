@@ -6,7 +6,7 @@ import { ChatInputComponent } from '../chat-input-component/chat-input-component
 import { ChatNavbarComponent } from '../chat-navbar-component/chat-navbar-component';
 import { MessageBubbleComponent } from '../message-bubble-component/message-bubble-component';
 import { Question } from '../../classes/Question';
-import { FilePreviewComponent } from "../file-preview-component/file-preview-component";
+import { FilePreviewComponent } from '../file-preview-component/file-preview-component';
 import { Message, MessageOptions } from '../../classes/Message';
 import { NgScrollbar } from 'ngx-scrollbar';
 import { NgScrollReachDrop } from 'ngx-scrollbar/reached-event';
@@ -33,7 +33,7 @@ import { EditProposal } from '../../classes/Proposals';
     DatePipe,
     ChatMessageDatePipe,
     LucideDynamicIcon,
-    TranslatePipe
+    TranslatePipe,
   ],
   templateUrl: './chat-component.html',
   styleUrl: './chat-component.scss',
@@ -64,7 +64,8 @@ export class ChatComponent {
       return [];
     }
 
-    return this.chat().messages()
+    return this.chat()
+      .messages()
       .filter((message) => message.value().toLocaleLowerCase().includes(normalizedQuery))
       .map((message) => message.id());
   });
@@ -112,10 +113,10 @@ export class ChatComponent {
 
   async sendMessage(messageValue: string, options?: MessageOptions) {
     let editingMessage = this.editingMessage();
-    if (editingMessage) {  
+    if (editingMessage) {
       this.closeMessageOptions();
       await editingMessage.edit(messageValue, {
-        negotiator: this.chat().user.negotiator
+        negotiator: this.chat().user.negotiator,
       });
       return;
     }
@@ -145,9 +146,10 @@ export class ChatComponent {
     if (filePath !== undefined) this.chat().onFileCanceled(filePath);
   }
 
-  closePreviewPageAndAttachedFileSaved() {
+  closePreviewPageAndAttachedFileSaved(file: File) {
     // הקובץ נשמר בתיקייה
     this.attachmentFile.set(undefined);
+    this.chat().onFileSubmited(file);
   }
 
   openPreviewPage(file: File) {
@@ -196,9 +198,11 @@ export class ChatComponent {
     const messages = [...selection.messages()];
     if (messages.length === 1) {
       const [message] = messages;
-      if (await message.delete({
-        negotiator: this.chat().user.negotiator
-      })) {
+      if (
+        await message.delete({
+          negotiator: this.chat().user.negotiator,
+        })
+      ) {
         selection.removeMessage(message);
       }
       return;
@@ -231,7 +235,9 @@ export class ChatComponent {
     const proposal = this.chat().user.negotiator.activeProposal();
     if (!proposal) return undefined;
     if (proposal instanceof EditProposal) {
-      return [...proposal.contents].some(({ oldMessage }) => oldMessage === message) ? 'edit' : undefined;
+      return [...proposal.contents].some(({ oldMessage }) => oldMessage === message)
+        ? 'edit'
+        : undefined;
     }
     return [...proposal.contents].includes(message) ? 'delete' : undefined;
   }

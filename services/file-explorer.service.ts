@@ -1,25 +1,40 @@
 import type { Dirent } from 'node:fs';
-import { mkdir, readdir, rm, rmdir, writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, rm, rmdir, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
-import type { ListedChatFile } from '../shared/files/ChatFile.js';
+import type { ListedChatFile, ReadChatFileChunk } from '../shared/files/ChatFile.js';
 
-/** Main-process storage, independent of message persistence and the preview lifecycle. */
 export class FileExplorerService {
   constructor() {}
 
-  async saveFile(endPath: string, name: string, bytes: Uint8Array): Promise<void> {
+  async readFile(filePath: string, offset = 0): Promise<ReadChatFileChunk> {
+    if (!Number.isSafeInteger(offset) || offset < 0) {
+      throw new Error('Invalid file offset.');
+    }
+    const file = await open(filePath, 'r');
+    try {
+      const bytes = new Uint8Array(64 * 1024);
+      const { bytesRead } = await file.read(bytes, 0, bytes.byteLength, offset);
+      // A zero-byte read marks EOF, including for empty files and exact chunk multiples.
+      return { bytes: bytes.subarray(0, bytesRead), done: bytesRead === 0 };
+    } finally {
+      // Each IPC request owns its handle, so cancellation needs no separate close message.
+      await file.close();
+    }
+  }
+
+  async writeFile(endPath: string, name: string, bytes: Uint8Array): Promise<void> {
     if (
       typeof name !== 'string' ||
       !name ||
       name.length > 255 ||
       /[\u0000-\u001f/\\]/.test(name) ||
       !(bytes instanceof Uint8Array)
-    ) 
+    )
       throw new Error('Invalid attachment or attachment exceeds the 25 MB limit.');
 
     const buffer = Buffer.from(bytes);
     try {
-      await this.createDirectoies(endPath); // after the files has been created: 'RootOfProject\attachments\ownerId, 'chat-' + chatId + '-files', 'ready' \.writing-' + directoryId
+      await this.createDirectoies(endPath);
       await writeFile(path.join(endPath, name), buffer, { flag: 'wx' });
     } catch (error) {
       throw new Error('directories and files didnt created');
@@ -44,8 +59,14 @@ export class FileExplorerService {
     try {
       await rmdir(path.dirname(filePath));
     } catch (error) {
-      if (!(error instanceof Error && 'code' in error &&
-          (error.code === 'ENOENT' || error.code === 'ENOTEMPTY'))) throw error;
+      if (
+        !(
+          error instanceof Error &&
+          'code' in error &&
+          (error.code === 'ENOENT' || error.code === 'ENOTEMPTY')
+        )
+      )
+        throw error;
     }
   }
 

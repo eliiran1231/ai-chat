@@ -9,6 +9,9 @@ import { AcceptedEditCandidate } from '../classes/Proposals';
 import { Unsent } from '../app/types/Unsent';
 import { AttachmentService } from '../services/attachment.service';
 
+const isUUID = (attachmentID: string) =>
+  !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(attachmentID);
+
 export class SqliteManager extends ChatManager {
   dbService: DbService;
   attachmentService: AttachmentService;
@@ -33,7 +36,10 @@ export class SqliteManager extends ChatManager {
 
   override async onFileCanceled(filePath: string | undefined): Promise<void> {
     if (!filePath) return;
-    await this.attachmentService.deleteAttachment(this.chat.id(), filePath);
+    // Saved paths end with <attachmentID>/<filename>; support both path separators.
+    const attachmentID = filePath.split(/[\\/]/).at(-2);
+    if (!attachmentID || !isUUID(attachmentID)) throw new Error('Invalid attachment file path.');
+    await this.attachmentService.deleteAttachment(this.chat.id(), attachmentID);
   }
 
   async getFilesList() {

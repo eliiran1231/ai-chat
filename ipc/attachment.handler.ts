@@ -2,6 +2,7 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import {
   FILE_CHANNELS,
   type DeleteFileRequest,
+  type ReadChatFileRequest,
   type SaveChatFileRequest,
 } from '../shared/files/ChatFile.js';
 import { authenticationService } from '../services/server-authentication.service.js';
@@ -19,12 +20,19 @@ export function registerAttachmentHandlers(): void {
   ipcMain.handle(
     FILE_CHANNELS.delete,
     withIpcErrorHandling((event, request: DeleteFileRequest) =>
-      attachmentService.deleteAttachment(request.chatId, request.fileName),
+      attachmentService.deleteAttachment(request.chatId, request.attachmentID),
     ),
   );
 
   ipcMain.handle(
     FILE_CHANNELS.list,
     withIpcErrorHandling((event, chatId: string) => attachmentService.listAttachments(chatId)),
+  );
+
+  ipcMain.handle(
+    FILE_CHANNELS.read,
+    withIpcErrorHandling((event, request: ReadChatFileRequest) =>
+      attachmentService.readAttachment(request.chatId, request.attachmentID, request.offset),
+    ),
   );
 }
