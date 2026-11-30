@@ -219,7 +219,7 @@ export class MessageService {
   ): Promise<void> {
     const attachment = this.parseAttachmentColumn(row.attachment, 'attachment', row.id);
     if (!attachment) return;
-    await attachmentService.deleteAttachment(row.chatId, path.basename(attachment.url));
+    await attachmentService.deleteAttachment(row.chatId, path.basename(path.dirname(attachment.url)));
   }
 
   private mapMessageRow(row: MessageRow) {

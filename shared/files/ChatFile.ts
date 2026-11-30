@@ -5,8 +5,6 @@ export const FILE_CHANNELS = {
   delete: 'files:delete',
 } as const;
 
-export const MAX_CHAT_FILE_BYTES = 25 * 1024 * 1024;
-
 export interface chatFileData {
   filePath: string;
   name: string;

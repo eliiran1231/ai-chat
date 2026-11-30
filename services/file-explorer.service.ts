@@ -1,4 +1,3 @@
-import type { Dirent } from 'node:fs';
 import { mkdir, open, readdir, rm, rmdir, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import type { ListedChatFile, ReadChatFileChunk } from '../shared/files/ChatFile.js';
@@ -14,10 +13,8 @@ export class FileExplorerService {
     try {
       const bytes = new Uint8Array(64 * 1024);
       const { bytesRead } = await file.read(bytes, 0, bytes.byteLength, offset);
-      // A zero-byte read marks EOF, including for empty files and exact chunk multiples.
       return { bytes: bytes.subarray(0, bytesRead), done: bytesRead === 0 };
     } finally {
-      // Each IPC request owns its handle, so cancellation needs no separate close message.
       await file.close();
     }
   }
@@ -30,25 +27,22 @@ export class FileExplorerService {
       /[\u0000-\u001f/\\]/.test(name) ||
       !(bytes instanceof Uint8Array)
     )
-      throw new Error('Invalid attachment or attachment exceeds the 25 MB limit.');
+      throw new Error('Invalid attachment');
 
     const buffer = Buffer.from(bytes);
-    try {
-      await this.createDirectoies(endPath);
-      await writeFile(path.join(endPath, name), buffer, { flag: 'wx' });
-    } catch (error) {
-      throw new Error('directories and files didnt created');
-    }
+    await this.createDirectory(endPath);
+    await writeFile(path.join(endPath, name), buffer, { flag: 'wx' });
   }
 
-  private async createDirectoies(endPath: string): Promise<void> {
+  async createDirectory(directoryPath: string): Promise<void> {
+    await mkdir(directoryPath, { recursive: true });
+  }
+
+  async deleteDirectory(directoryPath: string): Promise<void> {
     try {
-      await mkdir(endPath, {
-        recursive: true,
-      });
+      await rmdir(directoryPath, { recursive: true });
     } catch (error) {
-      const alreadyExists = error instanceof Error && 'code' in error && error.code === 'EEXIST';
-      if (!alreadyExists) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
         throw error;
       }
     }
@@ -57,43 +51,39 @@ export class FileExplorerService {
   async deleteFile(filePath: string): Promise<void> {
     await rm(filePath, { force: true });
     try {
-      await rmdir(path.dirname(filePath));
+      await this.deleteDirectory(path.dirname(filePath));
     } catch (error) {
-      if (
-        !(
-          error instanceof Error &&
-          'code' in error &&
-          (error.code === 'ENOENT' || error.code === 'ENOTEMPTY')
-        )
-      )
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOTEMPTY')) {
         throw error;
+      }
     }
   }
 
-  async listFiles(baseChatDirectoryFiles: string): Promise<ListedChatFile[]> {
-    let directories: Dirent[];
+  async listDirectories(directoryPath: string): Promise<string[]> {
     try {
-      directories = await readdir(baseChatDirectoryFiles, {
-        withFileTypes: true,
-      });
+      const entries = await readdir(directoryPath, { withFileTypes: true });
+      return entries
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => path.join(directoryPath, entry.name));
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
         return [];
       }
       throw error;
     }
+  }
 
+  async listFiles(baseChatDirectoryFiles: string): Promise<ListedChatFile[]> {
+    const directories = await this.listDirectories(baseChatDirectoryFiles);
     const files: ListedChatFile[] = [];
-    for (const directory of directories) {
-      if (!directory.isDirectory()) continue;
-      const directoryPath = path.join(baseChatDirectoryFiles, directory.name);
+    for (const directoryPath of directories) {
       const entries = await readdir(directoryPath, {
         withFileTypes: true,
       });
       for (const entry of entries) {
         if (!entry.isFile()) continue;
         files.push({
-          fileDirectoryId: directory.name,
+          fileDirectoryId: path.basename(directoryPath),
           directoryPath,
           filePath: path.join(directoryPath, entry.name),
           name: entry.name,

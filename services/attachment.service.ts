@@ -15,6 +15,7 @@ export class AttachmentService {
 
   private getAttachmentDirectory(chatId: string, attachmentId?: string): string {
     if (!this.isUUID(chatId)) throw new Error('Invalid chatId.');
+    if (attachmentId && !this.isUUID(attachmentId)) throw new Error('Invalid attachmentId.');
     const attachmentDirectoryId = attachmentId ?? randomUUID();
     const attachmentPath = path.join(
       this.root,
@@ -33,7 +34,7 @@ export class AttachmentService {
 
   async deleteAttachment(chatId: string, attachmentId: string): Promise<void> {
     const attachmentPath = this.getAttachmentDirectory(chatId, attachmentId);
-    await fileExplorerService.deleteFile(attachmentPath);
+    await fileExplorerService.deleteDirectory(attachmentPath);
   }
 
   async listAttachments(chatId: string): Promise<ListedChatFile[]> {
