@@ -47,14 +47,14 @@ describe('attachment file reads', () => {
       const chunks: Uint8Array[] = [];
       let offset = 0;
       for (let reads = 0; reads < 10; reads++) {
-        const chunk = await service.readFile(chatId, attachmentID, offset);
+        const chunk = await service.readAttachment(chatId, attachmentID, offset);
         expect(chunk.bytes.byteLength).toBeLessThanOrEqual(64 * 1024);
         if (chunk.done) break;
         chunks.push(chunk.bytes);
         offset += chunk.bytes.byteLength;
       }
       expect(Buffer.concat(chunks)).toEqual(Buffer.from(original));
-      expect(await service.readFile(chatId, attachmentID, offset)).toEqual({
+      expect(await service.readAttachment(chatId, attachmentID, offset)).toEqual({
         bytes: new Uint8Array(),
         done: true,
       });
@@ -62,18 +62,19 @@ describe('attachment file reads', () => {
   );
 
   it('rejects invalid IDs and byte offsets', async () => {
-    await expect(service.readFile('../outside', attachmentID)).rejects.toThrow('Invalid chatId');
-    await expect(service.readFile(chatId, '../outside')).rejects.toThrow('Invalid attachmentID');
+    await expect(service.readAttachment('../outside', attachmentID)).rejects.toThrow('Invalid chatId');
+    await expect(service.readAttachment(chatId, '../outside')).rejects.toThrow('Invalid attachmentID');
+    await writeFile(path.join(directory, 'file.txt'), 'content');
     for (const offset of [-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
-      await expect(service.readFile(chatId, attachmentID, offset)).rejects.toThrow('Invalid file offset');
+      await expect(service.readAttachment(chatId, attachmentID, offset)).rejects.toThrow('Invalid file offset');
     }
   });
 
   it('reports missing directories, empty directories, and ambiguous file choices', async () => {
-    await expect(service.readFile(chatId, randomUUID())).rejects.toMatchObject({ code: 'ENOENT' });
-    await expect(service.readFile(chatId, attachmentID)).rejects.toThrow('Expected exactly one file');
+    await expect(service.readAttachment(chatId, randomUUID())).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(service.readAttachment(chatId, attachmentID)).rejects.toThrow('Expected exactly one file');
     await writeFile(path.join(directory, 'one.txt'), 'one');
     await writeFile(path.join(directory, 'two.txt'), 'two');
-    await expect(service.readFile(chatId, attachmentID)).rejects.toThrow('Expected exactly one file');
+    await expect(service.readAttachment(chatId, attachmentID)).rejects.toThrow('Expected exactly one file');
   });
 });

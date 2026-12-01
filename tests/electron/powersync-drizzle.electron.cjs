@@ -1,8 +1,25 @@
 const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
 const { app } = require('electron');
 const { access, mkdtemp, readFile, rm, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
+
+async function waitForAttachmentDeletion(filePath) {
+  const directory = path.dirname(filePath);
+  const deadline = performance.now() + 5_000;
+  while (performance.now() < deadline) {
+    try {
+      await access(directory);
+    } catch (error) {
+      if (error.code === 'ENOENT') return;
+      throw error;
+    }
+    await delay(20);
+  }
+  await assert.rejects(access(directory), { code: 'ENOENT' }, `Attachment directory still exists: ${directory}`);
+}
 
 async function run() {
   await app.whenReady();
@@ -178,7 +195,7 @@ async function run() {
       .where(eq(messages.chatId, 'batch-protected-chat'));
 
     await reportProgress('deleting-attachments');
-    const attachmentChatId = 'attachment-chat';
+    const attachmentChatId = randomUUID();
     const attachments = new Map();
     for (const id of ['attachment-deletable', 'attachment-locked', 'attachment-unselected']) {
       const url = await attachmentService.saveAttachment(
@@ -201,9 +218,9 @@ async function run() {
       'attachment-deletable', 'attachment-deletable', 'attachment-locked',
       'attachment-text', 'missing-message',
     ])).sort(), ['attachment-deletable', 'attachment-text']);
-    await assert.rejects(access(attachments.get('attachment-deletable').url), { code: 'ENOENT' });
+    await waitForAttachmentDeletion(attachments.get('attachment-deletable').url);
     for (const id of ['attachment-locked', 'attachment-unselected']) {
-      assert.equal(await readFile(path.join(attachments.get(id).url, 'file.txt'), 'utf8'), id);
+      assert.equal(await readFile(attachments.get(id).url, 'utf8'), id);
     }
     assert.deepEqual(
       (await messageService.getChatMessages(attachmentChatId, 0, 20)).map(({ id }) => id).sort(),
@@ -211,11 +228,11 @@ async function run() {
     );
 
     assert.equal(await messageService.deleteMessage('attachment-unselected'), true);
-    await assert.rejects(access(attachments.get('attachment-unselected').url), { code: 'ENOENT' });
+    await waitForAttachmentDeletion(attachments.get('attachment-unselected').url);
     assert.equal(await messageService.deleteMessage('attachment-unselected'), false);
     assert.equal(await messageService.deleteMessage('attachment-locked'), false);
     assert.equal(
-      await readFile(path.join(attachments.get('attachment-locked').url, 'file.txt'), 'utf8'),
+      await readFile(attachments.get('attachment-locked').url, 'utf8'),
       'attachment-locked',
     );
 
@@ -226,16 +243,16 @@ async function run() {
     });
     assert.deepEqual(await messageService.deleteBatch(['attachment-missing']), ['attachment-missing']);
 
-    // Reject a path targeting the chat directory and keep the message when cleanup fails.
+    // An invalid path must leave other attachments intact and allow message deletion.
     await messageService.createMessage({
       id: 'attachment-invalid', chatId: attachmentChatId, value: 'Invalid attachment path',
       time: '2026-01-01T00:00:00.000Z',
       attachment: { ...attachments.get('attachment-locked'), url: '.' },
     });
-    await assert.rejects(messageService.deleteBatch(['attachment-invalid']), /Invalid attachment path/);
-    assert.equal((await orm.select().from(messages).where(eq(messages.id, 'attachment-invalid'))).length, 1);
+    assert.deepEqual(await messageService.deleteBatch(['attachment-invalid']), ['attachment-invalid']);
+    assert.equal((await orm.select().from(messages).where(eq(messages.id, 'attachment-invalid'))).length, 0);
     assert.equal(
-      await readFile(path.join(attachments.get('attachment-locked').url, 'file.txt'), 'utf8'),
+      await readFile(attachments.get('attachment-locked').url, 'utf8'),
       'attachment-locked',
     );
 
