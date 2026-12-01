@@ -26,9 +26,9 @@ export class AttachmentService {
     return this.electronService.invoke<string>(FILE_CHANNELS.save, request);
   }
 
-  async deleteAttachment(chatId: string, attachmentID: string): Promise<void> {
+  async cancelAttachment(chatId: string, attachmentID: string): Promise<void> {
     const request: DeleteFileRequest = { chatId, attachmentID };
-    return this.electronService.invoke<void>(FILE_CHANNELS.delete, request);
+    return this.electronService.invoke<void>(FILE_CHANNELS.cancel, request);
   }
 
   async listAttachments(chatId: string): Promise<ListedChatFile[]> {

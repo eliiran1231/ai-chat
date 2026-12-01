@@ -1,7 +1,7 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import {
   FILE_CHANNELS,
-  type DeleteFileRequest,
+  type DeleteFileRequest as CancelFileRequest,
   type ReadChatFileRequest,
   type SaveChatFileRequest,
 } from '../shared/files/ChatFile.js';
@@ -18,9 +18,9 @@ export function registerAttachmentHandlers(): void {
   );
 
   ipcMain.handle(
-    FILE_CHANNELS.delete,
-    withIpcErrorHandling((event, request: DeleteFileRequest) =>
-      attachmentService.deleteAttachment(request.chatId, request.attachmentID),
+    FILE_CHANNELS.cancel,
+    withIpcErrorHandling((event, request: CancelFileRequest) =>
+      attachmentService.cancelAttachment(request.chatId, request.attachmentID),
     ),
   );
 

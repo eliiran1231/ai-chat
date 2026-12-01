@@ -2,7 +2,7 @@ export const FILE_CHANNELS = {
   save: 'files:save',
   list: 'files:list',
   read: 'files:read',
-  delete: 'files:delete',
+  cancel: 'files:cancel',
 } as const;
 
 export interface chatFileData {
@@ -57,3 +57,5 @@ export interface ReadChatFileChunk {
   bytes: Uint8Array;
   done: boolean;
 }
+
+export const CURRENT_FILE_SYMBOL = 'current';

@@ -19,7 +19,12 @@ export class FileExplorerService {
     }
   }
 
-  async writeFile(endPath: string, name: string, bytes: Uint8Array): Promise<void> {
+  async writeFile(
+    endPath: string,
+    name: string,
+    bytes: Uint8Array,
+    signal: AbortSignal,
+  ): Promise<void> {
     if (
       typeof name !== 'string' ||
       !name ||
@@ -31,7 +36,7 @@ export class FileExplorerService {
 
     const buffer = Buffer.from(bytes);
     await this.createDirectory(endPath);
-    await writeFile(path.join(endPath, name), buffer, { flag: 'wx' });
+    await writeFile(path.join(endPath, name), buffer, { flag: 'wx', signal });
   }
 
   async createDirectory(directoryPath: string): Promise<void> {
@@ -40,7 +45,7 @@ export class FileExplorerService {
 
   async deleteDirectory(directoryPath: string): Promise<void> {
     try {
-      await rmdir(directoryPath, { recursive: true });
+      await rm(directoryPath, { recursive: true });
     } catch (error) {
       if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
         throw error;

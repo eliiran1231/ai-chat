@@ -93,8 +93,8 @@ export class Chat extends SyncedEntity {
     return this.manager.onFileSelected(file);
   };
 
-  readonly onFileCanceled = (fileId: string | undefined): Promise<void> =>
-    this.manager.onFileCanceled(fileId);
+  readonly onFileCanceled = (filePath: string | undefined): Promise<void> =>
+    this.manager.onFileCanceled(filePath);
 
   readonly onFileSubmited = (file: File): Promise<void> => this.manager.onFileSubmited(file);
 

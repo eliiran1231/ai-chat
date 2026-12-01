@@ -1,9 +1,19 @@
 import * as path from 'node:path';
-import type { ListedChatFile, ReadChatFileChunk } from '../shared/files/ChatFile.js';
+import {
+  CURRENT_FILE_SYMBOL,
+  type ListedChatFile,
+  type ReadChatFileChunk,
+} from '../shared/files/ChatFile.js';
 import { app } from 'electron';
 import { fileExplorerService } from './file-explorer.service.js';
 import { randomUUID } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
+
+export type AttachmentWritingJob = {
+  controller: AbortController;
+  directoryPath: string;
+  completion?: Promise<void>;
+};
 
 export class AttachmentService {
   constructor() {}
@@ -12,6 +22,7 @@ export class AttachmentService {
   readonly root = path.join(app.getPath('userData'));
   private readonly isUUID = (chatId: string) =>
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(chatId);
+  private writes: Record<string, AttachmentWritingJob> = {};
 
   private getAttachmentDirectory(chatId: string, attachmentId?: string): string {
     if (!this.isUUID(chatId)) throw new Error('Invalid chatId.');
@@ -26,14 +37,51 @@ export class AttachmentService {
     return attachmentPath;
   }
 
-  async saveAttachment(chatId: string, name: string, bytes: Uint8Array): Promise<string> {
-    const attachmentDirectory = this.getAttachmentDirectory(chatId);
-    await fileExplorerService.writeFile(attachmentDirectory, name, bytes);
-    return path.join(attachmentDirectory, name);
+  private getCurrentAttachmentWrite = (chatId: string) => this.writes[chatId];
+
+  private setCurrentAttachmentWrite(chatId: string, attachmentDirectory: string) {
+    this.writes[chatId] = {
+      controller: new AbortController(),
+      directoryPath: attachmentDirectory,
+    };
   }
 
-  async deleteAttachment(chatId: string, attachmentId: string): Promise<void> {
+  private releaseCurrentAttachmentWrite(chatId: string) {
+    delete this.writes[chatId];
+  }
+
+  async saveAttachment(chatId: string, name: string, bytes: Uint8Array): Promise<string> {
+    const attachmentDirectory = this.getAttachmentDirectory(chatId);
+    this.setCurrentAttachmentWrite(chatId, attachmentDirectory);
+    try {
+      const attachmentWrite = this.getCurrentAttachmentWrite(chatId);
+      attachmentWrite.completion = fileExplorerService.writeFile(
+        attachmentDirectory,
+        name,
+        bytes,
+        this.getCurrentAttachmentWrite(chatId).controller.signal,
+      );
+      if (!attachmentWrite.controller.signal.aborted) await attachmentWrite.completion;
+      return path.join(attachmentDirectory, name);
+    } catch (e) {
+      await fileExplorerService.deleteDirectory(attachmentDirectory);
+      throw e;
+    } finally {
+      this.releaseCurrentAttachmentWrite(chatId);
+    }
+  }
+
+  async cancelAttachment(chatId: string, attachmentId: string): Promise<void> {
+    if (attachmentId === CURRENT_FILE_SYMBOL && this.getCurrentAttachmentWrite(chatId)) {
+      const attachmentWrite = this.getCurrentAttachmentWrite(chatId);
+      attachmentWrite.controller.abort();
+      await attachmentWrite.completion?.catch(() => {});
+      await fileExplorerService.deleteDirectory(attachmentWrite.directoryPath);
+      return;
+    }
+
     const attachmentPath = this.getAttachmentDirectory(chatId, attachmentId);
+    console.log(attachmentPath);
     await fileExplorerService.deleteDirectory(attachmentPath);
   }
 

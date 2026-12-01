@@ -164,19 +164,19 @@ export class MessageService {
   }
 
   async deleteBatch(messageIds: Uuid[]): Promise<Uuid[]> {
-    if (!messageIds.length) return []; 
-      const rows = await this.db.orm
-        .delete(messages)
-        .where(and(inArray(messages.id, messageIds), eq(messages.deletable, 1)))
-        .returning({ id: messages.id, chatId: messages.chatId, attachment: messages.attachment });
+    if (!messageIds.length) return [];
+    const rows = await this.db.orm
+      .delete(messages)
+      .where(and(inArray(messages.id, messageIds), eq(messages.deletable, 1)))
+      .returning({ id: messages.id, chatId: messages.chatId, attachment: messages.attachment });
 
-      for (const row of rows) {
-        void this.deleteMessageAttachment(row).catch((error) => {
-          console.error(`Failed to delete attachment for message ${row.id}.`, error);
-        });
-      }
+    for (const row of rows) {
+      void this.deleteMessageAttachment(row).catch((error) => {
+        console.error(`Failed to delete attachment for message ${row.id}.`, error);
+      });
+    }
 
-      return rows.map((row) => row.id);
+    return rows.map((row) => row.id);
   }
 
   async editBatch(batch: CommitMessagePayload[]): Promise<Uuid[]> {
@@ -219,7 +219,10 @@ export class MessageService {
   ): Promise<void> {
     const attachment = this.parseAttachmentColumn(row.attachment, 'attachment', row.id);
     if (!attachment) return;
-    await attachmentService.deleteAttachment(row.chatId, path.basename(path.dirname(attachment.url)));
+    await attachmentService.cancelAttachment(
+      row.chatId,
+      path.basename(path.dirname(attachment.url)),
+    );
   }
 
   private mapMessageRow(row: MessageRow) {
