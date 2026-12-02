@@ -1,25 +1,31 @@
 import { DatePipe } from '@angular/common';
-import { Component, ViewChild, computed, effect, input, output, signal } from '@angular/core';
+import { Component, ViewChild, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { Answer } from '../../classes/Answer';
 import { Chat } from '../../classes/Chat';
 import { ChatInputComponent } from '../chat-input-component/chat-input-component';
 import { ChatNavbarComponent } from '../chat-navbar-component/chat-navbar-component';
 import { MessageBubbleComponent } from '../message-bubble-component/message-bubble-component';
 import { Question } from '../../classes/Question';
-import { FilePreviewComponent } from "../file-preview-component/file-preview-component";
+import { FilePreviewComponent } from '../file-preview-component/file-preview-component';
 import { Message, MessageOptions } from '../../classes/Message';
 import { NgScrollbar } from 'ngx-scrollbar';
 import { NgScrollReachDrop } from 'ngx-scrollbar/reached-event';
 import { LucideChevronsDown, LucideDynamicIcon } from '@lucide/angular';
-import { Uuid } from '../../interfaces/db/Uuid';
+import { Uuid } from '../../../shared/Uuid';
 import { ChatMessageDatePipe } from '../../utils/chat-message-date.pipe';
 import {
   shouldShowDateSeparator,
   shouldShowMessageTail,
 } from '../../utils/chat-message-date-separator';
 import { TranslatePipe } from '../shared/translate.pipe';
-import { MessageCollection } from '../../classes/MessageCollection';
 import { EditProposal } from '../../classes/Proposals';
+
+type AttachmentPreview = {
+  file: File;
+  chat: Chat;
+  saving?: boolean;
+  path?: string;
+};
 
 @Component({
   selector: 'app-chat',
@@ -33,7 +39,7 @@ import { EditProposal } from '../../classes/Proposals';
     DatePipe,
     ChatMessageDatePipe,
     LucideDynamicIcon,
-    TranslatePipe
+    TranslatePipe,
   ],
   templateUrl: './chat-component.html',
   styleUrl: './chat-component.scss',
@@ -46,9 +52,11 @@ export class ChatComponent {
 
   constructor() {
     effect(() => {
-      if (this.chat()) {
-        this.editingMessage.set(undefined);
-      }
+      const chat = this.chat();
+      this.editingMessage.set(undefined);
+      untracked(() => {
+        if (this.attachmentPreview()?.chat !== chat) this.cancelPreview();
+      });
     });
   }
   showBackButton = input(false);
@@ -56,7 +64,7 @@ export class ChatComponent {
   readonly SCROLLBAR_OFFSET = 40;
   readonly scrollDownIcon = LucideChevronsDown;
   deleteChat = output<Chat>();
-  attachmentFile = signal<File | undefined>(undefined);
+  attachmentPreview = signal<AttachmentPreview | undefined>(undefined);
   searchQuery = signal('');
   matchingMessageIds = computed(() => {
     const normalizedQuery = this.searchQuery().trim().toLocaleLowerCase();
@@ -64,7 +72,8 @@ export class ChatComponent {
       return [];
     }
 
-    return this.chat().messages()
+    return this.chat()
+      .messages()
       .filter((message) => message.value().toLocaleLowerCase().includes(normalizedQuery))
       .map((message) => message.id());
   });
@@ -113,10 +122,10 @@ export class ChatComponent {
 
   async sendMessage(messageValue: string, options?: MessageOptions) {
     let editingMessage = this.editingMessage();
-    if (editingMessage) {  
+    if (editingMessage) {
       this.closeMessageOptions();
       await editingMessage.edit(messageValue, {
-        negotiator: this.chat().user.negotiator
+        negotiator: this.chat().user.negotiator,
       });
       return;
     }
@@ -140,12 +149,41 @@ export class ChatComponent {
     this.isAnswerSheetOpen.set(isOpen);
   }
 
-  closePreviewPage(): void {
-    this.attachmentFile.set(undefined);
+  async cancelPreview(): Promise<void> {
+    const preview = this.attachmentPreview();
+    if (!preview) return;
+
+    this.attachmentPreview.set(undefined);
+    if (preview.saving || preview.path) {
+      await preview.chat.onFileCanceled(preview.path).catch(console.error);
+    }
   }
 
-  openPreviewPage(file: File) {
-    this.attachmentFile.set(file);
+  closePreview(file: File): void {
+    const preview = this.attachmentPreview();
+    this.attachmentPreview.set(undefined);
+    void preview?.chat.onFileSubmited(file);
+  }
+
+  async openPreviewPage(file: File): Promise<void> {
+    void this.cancelPreview();
+    const chat = this.chat();
+    const preview: AttachmentPreview = { file, chat, saving: true };
+    this.attachmentPreview.set(preview);
+
+    try {
+      const path = await chat.onFileSelected(file);
+      if (this.attachmentPreview() === preview) {
+        this.attachmentPreview.set({ file, chat, path });
+      } else if (path) {
+        // Cancellation can reach Electron before the renderer finishes reading the file.
+        await chat.onFileCanceled(path).catch(console.error);
+      }
+    } catch (error) {
+      if (this.attachmentPreview() === preview) console.error(error);
+    } finally {
+      preview.saving = false;
+    }
   }
 
   updateSearch(query: string): void {
@@ -190,9 +228,11 @@ export class ChatComponent {
     const messages = [...selection.messages()];
     if (messages.length === 1) {
       const [message] = messages;
-      if (await message.delete({
-        negotiator: this.chat().user.negotiator
-      })) {
+      if (
+        await message.delete({
+          negotiator: this.chat().user.negotiator,
+        })
+      ) {
         selection.removeMessage(message);
       }
       return;
@@ -225,7 +265,9 @@ export class ChatComponent {
     const proposal = this.chat().user.negotiator.activeProposal();
     if (!proposal) return undefined;
     if (proposal instanceof EditProposal) {
-      return [...proposal.contents].some(({ oldMessage }) => oldMessage === message) ? 'edit' : undefined;
+      return [...proposal.contents].some(({ oldMessage }) => oldMessage === message)
+        ? 'edit'
+        : undefined;
     }
     return [...proposal.contents].includes(message) ? 'delete' : undefined;
   }

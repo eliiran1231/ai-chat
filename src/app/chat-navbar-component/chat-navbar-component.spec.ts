@@ -3,7 +3,7 @@ import { Chat } from '../../classes/Chat';
 import { Message } from '../../classes/Message';
 import { MessageCollection } from '../../classes/MessageCollection';
 import { Supporter } from '../../classes/Supporter';
-import { Uuid } from '../../interfaces/db/Uuid';
+import type { Uuid } from '../../../shared/Uuid';
 import { createChatManagerStub } from '../../testing/chat-manager.stub';
 
 import { ChatNavbarComponent } from './chat-navbar-component';
