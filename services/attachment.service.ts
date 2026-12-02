@@ -70,9 +70,9 @@ export class AttachmentService {
   }
 
   async cancelAttachment(chatId: string, attachmentId: string): Promise<void> {
-    const attachmentWrite = this.getCurrentAttachmentWrite(chatId);
-    if (!attachmentWrite) return;
     if (attachmentId === CURRENT_WRITING_SYMBOL) {
+      const attachmentWrite = this.getCurrentAttachmentWrite(chatId);
+      if (!attachmentWrite) return;
       attachmentWrite.controller.abort();
       await attachmentWrite.completion?.catch(() => {});
       await fileExplorerService.deleteDirectory(attachmentWrite.directoryPath);

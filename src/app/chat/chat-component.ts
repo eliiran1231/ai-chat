@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, ViewChild, computed, effect, input, output, signal } from '@angular/core';
+import { Component, ViewChild, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { Answer } from '../../classes/Answer';
 import { Chat } from '../../classes/Chat';
 import { ChatInputComponent } from '../chat-input-component/chat-input-component';
@@ -20,6 +20,13 @@ import {
 import { TranslatePipe } from '../shared/translate.pipe';
 import { MessageCollection } from '../../classes/MessageCollection';
 import { EditProposal } from '../../classes/Proposals';
+
+type AttachmentPreview = {
+  file: File;
+  chat: Chat;
+  save: Promise<string | undefined>;
+  path?: string;
+};
 
 @Component({
   selector: 'app-chat',
@@ -46,9 +53,11 @@ export class ChatComponent {
 
   constructor() {
     effect(() => {
-      if (this.chat()) {
-        this.editingMessage.set(undefined);
-      }
+      const chat = this.chat();
+      this.editingMessage.set(undefined);
+      untracked(() => {
+        if (this.attachmentPreview()?.chat !== chat) this.cancelPreview();
+      });
     });
   }
   showBackButton = input(false);
@@ -56,7 +65,8 @@ export class ChatComponent {
   readonly SCROLLBAR_OFFSET = 40;
   readonly scrollDownIcon = LucideChevronsDown;
   deleteChat = output<Chat>();
-  attachmentFile = signal<File | undefined>(undefined);
+  attachmentPreview = signal<AttachmentPreview | undefined>(undefined);
+  private attachmentCleanup = Promise.resolve();
   searchQuery = signal('');
   matchingMessageIds = computed(() => {
     const normalizedQuery = this.searchQuery().trim().toLocaleLowerCase();
@@ -140,18 +150,44 @@ export class ChatComponent {
     this.isAnswerSheetOpen.set(isOpen);
   }
 
-  cancelPreview(filePath: string | undefined, isSent = true): void {
-    this.attachmentFile.set(undefined);
-    if (filePath !== undefined) this.chat().onFileCanceled(filePath);
+  cancelPreview(): void {
+    const preview = this.attachmentPreview();
+    if (!preview) return;
+
+    this.attachmentPreview.set(undefined);
+    this.attachmentCleanup = this.removePreviewAttachment(preview).catch((error) =>
+      console.error(error),
+    );
   }
 
-  closePreview(file: File) {
-    this.attachmentFile.set(undefined);
-    this.chat().onFileSubmited(file);
+  private async removePreviewAttachment(preview: AttachmentPreview): Promise<void> {
+    // A preview can close before the save supplies the path needed for cleanup.
+    const path = preview.path || (await preview.save);
+    if (path) await preview.chat.onFileCanceled(path);
   }
 
-  openPreviewPage(file: File) {
-    this.attachmentFile.set(file);
+  closePreview(file: File): void {
+    const preview = this.attachmentPreview();
+    this.attachmentPreview.set(undefined);
+    void preview?.chat.onFileSubmited(file);
+  }
+
+  async openPreviewPage(file: File): Promise<void> {
+    this.cancelPreview();
+    const chat = this.chat();
+    const save = this.attachmentCleanup
+      .then(() => (this.attachmentPreview() === preview ? chat.onFileSelected(file) : undefined))
+      .catch((error) => {
+        console.error(error);
+        return undefined;
+      });
+    const preview: AttachmentPreview = { file, chat, save };
+    this.attachmentPreview.set(preview);
+
+    const path = await save;
+    if (path && this.attachmentPreview() === preview) {
+      this.attachmentPreview.set({ ...preview, path });
+    }
   }
 
   updateSearch(query: string): void {

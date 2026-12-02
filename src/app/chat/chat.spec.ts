@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { MARKED_OPTIONS, provideMarkdown, SANITIZE } from 'ngx-markdown';
 import { Chat } from '../../classes/Chat';
 import { Message } from '../../classes/Message';
@@ -8,6 +9,8 @@ import { Supporter } from '../../classes/Supporter';
 import { Uuid } from '../../interfaces/db/Uuid';
 import { createChatManagerStub } from '../../testing/chat-manager.stub';
 import { sanitizeMarkdown } from '../../utils/sanitize-markdown';
+import { ChatInputComponent } from '../chat-input-component/chat-input-component';
+import { FilePreviewComponent } from '../file-preview-component/file-preview-component';
 import { ChatComponent } from './chat-component';
 
 describe('ChatComponent', () => {
@@ -96,11 +99,9 @@ describe('ChatComponent', () => {
     const savedPath = 'attachments/test-chat/saved-file';
     vi.spyOn(chat, 'onFileSelected').mockResolvedValue(savedPath);
     const cancelFile = vi.spyOn(chat, 'onFileCanceled').mockResolvedValue(undefined);
-    fixture.componentInstance.openPreviewPage(
+    await fixture.componentInstance.openPreviewPage(
       new File(['hello'], 'hello.txt', { type: 'text/plain' }),
     );
-    fixture.detectChanges();
-    await fixture.whenStable();
     fixture.detectChanges();
 
     const closeButton = fixture.nativeElement.querySelector('.close-button') as HTMLButtonElement;
@@ -108,8 +109,94 @@ describe('ChatComponent', () => {
     fixture.detectChanges();
 
     expect(cancelFile).toHaveBeenCalledExactlyOnceWith(savedPath);
-    expect(fixture.componentInstance.attachmentFile()).toBeUndefined();
     expect(fixture.nativeElement.querySelector('app-file-preview-component')).toBeNull();
+  });
+
+  it('cancels the previous attachment before saving a replacement', async () => {
+    const chat = await renderChat();
+    const file = new File(['hello'], 'hello.txt', { type: 'text/plain' });
+    const replacement = new File(['replacement'], 'replacement.txt', { type: 'text/plain' });
+    const savedPath = 'attachments/test-chat/first-file';
+    const replacementPath = 'attachments/test-chat/replacement';
+    let finishCanceling!: () => void;
+    const cancellation = new Promise<void>((resolve) => {
+      finishCanceling = resolve;
+    });
+    let finishSaving!: (path: string) => void;
+    const replacementSave = new Promise<string>((resolve) => {
+      finishSaving = resolve;
+    });
+    const saveFile = vi
+      .spyOn(chat, 'onFileSelected')
+      .mockResolvedValueOnce(savedPath)
+      .mockReturnValueOnce(replacementSave);
+    const cancelFile = vi.spyOn(chat, 'onFileCanceled').mockReturnValue(cancellation);
+    await fixture.componentInstance.openPreviewPage(file);
+    fixture.detectChanges();
+
+    const preview = fixture.debugElement.query(By.directive(FilePreviewComponent));
+    const composer: ChatInputComponent = preview.query(
+      By.directive(ChatInputComponent),
+    ).componentInstance;
+    composer.fileSubmit.emit(replacement);
+    fixture.detectChanges();
+
+    const sendButton = preview.nativeElement.querySelector('.send-button') as HTMLButtonElement;
+    expect(cancelFile).toHaveBeenCalledExactlyOnceWith(savedPath);
+    expect(saveFile).toHaveBeenCalledExactlyOnceWith(file);
+    expect(sendButton.disabled).toBe(true);
+
+    finishCanceling();
+    await vi.waitFor(() => expect(saveFile).toHaveBeenNthCalledWith(2, replacement));
+    expect(sendButton.disabled).toBe(true);
+
+    finishSaving(replacementPath);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(sendButton.disabled).toBe(false);
+    });
+    expect(preview.nativeElement.querySelector('.file-name')?.textContent).toBe('replacement');
+  });
+
+  it('cleans up an attachment whose save finishes after the preview closes', async () => {
+    const chat = await renderChat();
+    let finishSaving!: (path: string) => void;
+    const save = new Promise<string>((resolve) => {
+      finishSaving = resolve;
+    });
+    const saveFile = vi.spyOn(chat, 'onFileSelected').mockReturnValue(save);
+    const cancelFile = vi.spyOn(chat, 'onFileCanceled').mockResolvedValue(undefined);
+    const file = new File(['hello'], 'hello.txt', { type: 'text/plain' });
+    const opening = fixture.componentInstance.openPreviewPage(file);
+    await vi.waitFor(() => expect(saveFile).toHaveBeenCalledExactlyOnceWith(file));
+    fixture.detectChanges();
+
+    const closeButton = fixture.nativeElement.querySelector('.close-button') as HTMLButtonElement;
+    closeButton.click();
+    const savedPath = 'attachments/test-chat/saved-file';
+    finishSaving(savedPath);
+    await opening;
+    await vi.waitFor(() => expect(cancelFile).toHaveBeenCalledExactlyOnceWith(savedPath));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('app-file-preview-component')).toBeNull();
+  });
+
+  it('keeps sending disabled if saving the file fails', async () => {
+    const chat = await renderChat();
+    const error = new Error('Save failed');
+    vi.spyOn(chat, 'onFileSelected').mockRejectedValue(error);
+    const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await fixture.componentInstance.openPreviewPage(new File(['hello'], 'hello.txt'));
+      fixture.detectChanges();
+
+      const sendButton = fixture.nativeElement.querySelector('.send-button') as HTMLButtonElement;
+      expect(sendButton.disabled).toBe(true);
+      expect(logError).toHaveBeenCalledWith(error);
+    } finally {
+      logError.mockRestore();
+    }
   });
 
   it('renders AI messages as markdown', async () => {

@@ -77,4 +77,13 @@ describe('attachment file reads', () => {
     await writeFile(path.join(directory, 'two.txt'), 'two');
     await expect(service.readAttachment(chatId, attachmentID)).rejects.toThrow('Expected exactly one file');
   });
+
+  it('removes a saved attachment after its write has finished', async () => {
+    const filePath = await service.saveAttachment(chatId, 'file.txt', new Uint8Array([1]));
+    const savedId = path.basename(path.dirname(filePath));
+
+    await service.cancelAttachment(chatId, savedId);
+
+    await expect(service.readAttachment(chatId, savedId)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
 });

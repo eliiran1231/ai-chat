@@ -5,23 +5,18 @@ import { FilePreviewComponent } from './file-preview-component';
 
 describe('FilePreviewComponent', () => {
   const savedPath = 'attachments/test-chat/first-file';
-  const saveFile = vi.fn<(file: File) => Promise<string>>();
-  const cancelFile = vi.fn<(filePath: string | undefined) => Promise<void>>();
   let file: File;
   let fixture: ComponentFixture<FilePreviewComponent>;
   let preview: HTMLElement;
 
   beforeEach(async () => {
-    saveFile.mockReset().mockResolvedValue(savedPath);
-    cancelFile.mockReset().mockResolvedValue(undefined);
     await TestBed.configureTestingModule({ imports: [FilePreviewComponent] }).compileComponents();
 
     file = new File(['image'], 'photo.png', { type: 'image/png' });
     fixture = TestBed.createComponent(FilePreviewComponent);
     preview = fixture.nativeElement;
     fixture.componentRef.setInput('file', file);
-    fixture.componentRef.setInput('onFileSelected', saveFile);
-    fixture.componentRef.setInput('onFileCanceled', cancelFile);
+    fixture.componentRef.setInput('filePath', savedPath);
   });
 
   async function renderPreview(): Promise<void> {
@@ -30,21 +25,16 @@ describe('FilePreviewComponent', () => {
     fixture.detectChanges();
   }
 
-  it('shows loading and disables sending until the image is saved', async () => {
-    let finishSaving!: (path: string) => void;
-    saveFile.mockReturnValueOnce(new Promise<string>((resolve) => {
-      finishSaving = resolve;
-    }));
-
+  it('shows loading and disables sending until it receives a saved path', async () => {
+    fixture.componentRef.setInput('filePath', '');
     fixture.detectChanges();
 
     const sendButton = preview.querySelector<HTMLButtonElement>('.send-button')!;
-    expect(saveFile).toHaveBeenCalledExactlyOnceWith(file);
     expect(preview.querySelector('#loading-preview')).not.toBeNull();
     expect(preview.querySelector('.preview-image')).toBeNull();
     expect(sendButton.disabled).toBe(true);
 
-    finishSaving(savedPath);
+    fixture.componentRef.setInput('filePath', savedPath);
     await renderPreview();
 
     const image = preview.querySelector<HTMLImageElement>('.preview-image');
@@ -81,28 +71,14 @@ describe('FilePreviewComponent', () => {
     );
   });
 
-  it('keeps sending disabled if saving the file fails', async () => {
-    saveFile.mockRejectedValueOnce(new Error('Save failed'));
-    const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
-
-    try {
-      await renderPreview();
-
-      expect(fixture.componentInstance.previewFailed()).toBe(true);
-      expect(preview.querySelector<HTMLButtonElement>('.send-button')?.disabled).toBe(true);
-    } finally {
-      logError.mockRestore();
-    }
-  });
-
-  it('emits the saved attachment path when the preview is closed', async () => {
-    const closed = vi.fn();
-    fixture.componentInstance.closed.subscribe(closed);
+  it('emits a cancellation when the preview is closed', async () => {
+    const canceled = vi.fn();
+    fixture.componentInstance.canceled.subscribe(canceled);
     await renderPreview();
 
     preview.querySelector<HTMLButtonElement>('.close-button')!.click();
 
-    expect(closed).toHaveBeenCalledExactlyOnceWith(savedPath);
+    expect(canceled).toHaveBeenCalledTimes(1);
   });
 
   it('submits the caption, attachment metadata, and original File, then clears the composer', async () => {
@@ -133,61 +109,16 @@ describe('FilePreviewComponent', () => {
     expect(caption.value).toBe('');
   });
 
-  it('waits for cancellation before saving a replacement and for the save before sending it', async () => {
+  it('emits the replacement file selected in the composer', async () => {
     const replacement = new File(['replacement'], 'replacement.txt', { type: 'text/plain' });
-    const replacementPath = 'attachments/test-chat/replacement-file';
-    const submitted = vi.fn();
-    fixture.componentInstance.submitted.subscribe(submitted);
+    const fileSelected = vi.fn();
+    fixture.componentInstance.fileSelected.subscribe(fileSelected);
     await renderPreview();
-
-    let finishCanceling!: () => void;
-    cancelFile.mockReturnValueOnce(new Promise<void>((resolve) => {
-      finishCanceling = resolve;
-    }));
-    let finishSaving!: (path: string) => void;
-    saveFile.mockReturnValueOnce(new Promise<string>((resolve) => {
-      finishSaving = resolve;
-    }));
 
     const composer: ChatInputComponent = fixture.debugElement.query(
       By.directive(ChatInputComponent),
     ).componentInstance;
     composer.fileSubmit.emit(replacement);
-    fixture.detectChanges();
-
-    expect(cancelFile).toHaveBeenCalledExactlyOnceWith(savedPath);
-    expect(saveFile).toHaveBeenCalledTimes(1);
-
-    finishCanceling();
-    await renderPreview();
-
-    const sendButton = preview.querySelector<HTMLButtonElement>('.send-button')!;
-    expect(saveFile).toHaveBeenNthCalledWith(2, replacement);
-    expect(preview.querySelector('#loading-preview')).not.toBeNull();
-    expect(sendButton.disabled).toBe(true);
-    sendButton.click();
-    expect(submitted).not.toHaveBeenCalled();
-
-    finishSaving(replacementPath);
-    await renderPreview();
-
-    expect(preview.querySelector('.preview-image')).toBeNull();
-    expect(preview.querySelector('.file-name')?.textContent).toBe('replacement');
-    expect(sendButton.disabled).toBe(false);
-    sendButton.click();
-    expect(submitted).toHaveBeenCalledExactlyOnceWith({
-      value: '',
-      options: {
-        attachment: {
-          name: 'replacement',
-          extension: 'txt',
-          size: replacement.size,
-          type: replacement.type,
-          url: replacementPath,
-        },
-      },
-      file: replacement,
-    });
-    expect(submitted.mock.calls[0][0].file).toBe(replacement);
+    expect(fileSelected).toHaveBeenCalledExactlyOnceWith(replacement);
   });
 });

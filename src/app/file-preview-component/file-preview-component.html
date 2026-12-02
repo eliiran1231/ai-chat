@@ -3,27 +3,24 @@
     type="button"
     class="close-button"
     [attr.aria-label]="'file.closePreview' | translate"
-    (click)="closePreview()"
+    (click)="canceled.emit()"
   >
     x
   </button>
 
   <div class="preview-stage">
-    @if(processedFileUrl()){
-      @if(currentFile().type.startsWith('image')){
-        <img class="preview-image" [src]="processedFileUrl()" [alt]="resolvedFileAlt()" />
-      }
-      @else {
-        @if (fileInfo(); as info) {
+    @if (filePath(); as path) {
+      @if (file().type.startsWith('image')) {
+        <img class="preview-image" [src]="path" [alt]="resolvedFileAlt()" />
+      } @else {
+        @let info = fileInfo();
         <div class="file-details">
           <h3 class="file-name">{{ info.name }}</h3>
           <p class="file-size">{{ 'file.size' | translate }}: {{ info.size | filesize }}</p>
           <p class="file-extension">{{ 'file.type' | translate }}: {{ info.extension }}</p>
         </div>
-        }
       }
-    }
-    @else {
+    } @else {
       <div id="loading-preview">{{ 'common.loading' | translate }}</div>
     }
   </div>
@@ -32,8 +29,8 @@
     theme="dark"
     [(caption)]="caption"
     (messageSubmit)="submitFile($event)"
-    (fileSubmit)="changeFile($event)"
-    [requiredContent]=false
-    [submitDisabled]="!fileInfo()?.url"
+    (fileSubmit)="fileSelected.emit($event)"
+    [requiredContent]="false"
+    [submitDisabled]="!filePath()"
   ></app-chat-input-component>
 </section>
