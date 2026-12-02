@@ -1,9 +1,7 @@
 import * as path from 'node:path';
-import {
-  CURRENT_FILE_SYMBOL,
-  type ListedChatFile,
-  type ReadChatFileChunk,
-} from '../shared/files/ChatFile.js';
+import { CURRENT_WRITING_SYMBOL } from '../shared/files/Constants.js';
+import type { ListedFile } from '../shared/files/ListedFile.js';
+import type { ReadChatFileChunk } from '../shared/files/ReadChatFileChunk.js';
 import { app } from 'electron';
 import { fileExplorerService } from './file-explorer.service.js';
 import { randomUUID } from 'node:crypto';
@@ -59,7 +57,7 @@ export class AttachmentService {
         attachmentDirectory,
         name,
         bytes,
-        this.getCurrentAttachmentWrite(chatId).controller.signal,
+        attachmentWrite.controller.signal,
       );
       if (!attachmentWrite.controller.signal.aborted) await attachmentWrite.completion;
       return path.join(attachmentDirectory, name);
@@ -72,9 +70,9 @@ export class AttachmentService {
   }
 
   async cancelAttachment(chatId: string, attachmentId: string): Promise<void> {
-    if (attachmentId === CURRENT_FILE_SYMBOL && this.getCurrentAttachmentWrite(chatId)) {
-      const attachmentWrite = this.getCurrentAttachmentWrite(chatId);
-      if (!attachmentWrite) return;
+    const attachmentWrite = this.getCurrentAttachmentWrite(chatId);
+    if (!attachmentWrite) return;
+    if (attachmentId === CURRENT_WRITING_SYMBOL) {
       attachmentWrite.controller.abort();
       await attachmentWrite.completion?.catch(() => {});
       await fileExplorerService.deleteDirectory(attachmentWrite.directoryPath);
@@ -85,7 +83,7 @@ export class AttachmentService {
     await fileExplorerService.deleteDirectory(attachmentPath);
   }
 
-  async listAttachments(chatId: string): Promise<ListedChatFile[]> {
+  async listAttachments(chatId: string): Promise<ListedFile[]> {
     if (!this.isUUID(chatId)) throw new Error('Invalid chatId.');
     const attachmentPath = path.join(this.root, this.attacmentsFolder, chatId);
     return fileExplorerService.listFiles(attachmentPath);

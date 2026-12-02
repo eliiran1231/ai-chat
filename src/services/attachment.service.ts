@@ -1,23 +1,19 @@
 import { inject, Injectable } from '@angular/core';
 import { ElectronService } from './electron.service';
-import {
-  FILE_CHANNELS,
-  type DeleteFileRequest,
-  type ListedChatFile,
-  type ReadChatFileChunk,
-  type ReadChatFileRequest,
-  type SavedChatFile,
-  type SaveChatFileRequest,
-} from '../../shared/files/ChatFile';
+import { FILE_CHANNELS } from '../../shared/files/Constants';
+import type { DeleteAttachmentRequest } from '../../shared/attachments/DeleteAttachmentRequest';
+import type { ListedFile } from '../../shared/files/ListedFile';
+import type { ReadChatFileChunk } from '../../shared/files/ReadChatFileChunk';
+import type { ReadAttachmentRequest } from '../../shared/attachments/ReadAttachmentRequest';
+import type { SaveAttachmentRequest } from '../../shared/attachments/SaveAttachmentRequest';
 
-export type { SavedChatFile } from '../../shared/files/ChatFile';
 
 @Injectable({ providedIn: 'root' })
 export class AttachmentService {
   private readonly electronService = inject(ElectronService);
 
   async saveAttachment(file: File, chatId: string): Promise<string> {
-    const request: SaveChatFileRequest = {
+    const request: SaveAttachmentRequest = {
       chatId,
       name: file.name,
       type: file.type,
@@ -27,12 +23,12 @@ export class AttachmentService {
   }
 
   async cancelAttachment(chatId: string, attachmentID: string): Promise<void> {
-    const request: DeleteFileRequest = { chatId, attachmentID };
+    const request: DeleteAttachmentRequest = { chatId, attachmentID };
     return this.electronService.invoke<void>(FILE_CHANNELS.cancel, request);
   }
 
-  async listAttachments(chatId: string): Promise<ListedChatFile[]> {
-    return this.electronService.invoke<ListedChatFile[]>(FILE_CHANNELS.list, chatId);
+  async listAttachments(chatId: string): Promise<ListedFile[]> {
+    return this.electronService.invoke<ListedFile[]>(FILE_CHANNELS.list, chatId);
   }
 
   async readAttachment(chatId: string, attachmentID: string): Promise<ReadableStream<Uint8Array>> {
@@ -42,7 +38,7 @@ export class AttachmentService {
     return new ReadableStream<Uint8Array>(
       {
         pull: async (controller) => {
-          const request: ReadChatFileRequest = { chatId, attachmentID, offset };
+          const request: ReadAttachmentRequest = { chatId, attachmentID, offset };
           const chunk = await this.electronService.invoke<ReadChatFileChunk>(
             FILE_CHANNELS.read,
             request,

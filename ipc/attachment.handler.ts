@@ -1,10 +1,8 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
-import {
-  FILE_CHANNELS,
-  type DeleteFileRequest as CancelFileRequest,
-  type ReadChatFileRequest,
-  type SaveChatFileRequest,
-} from '../shared/files/ChatFile.js';
+import { FILE_CHANNELS } from '../shared/files/Constants.js';
+import type { DeleteAttachmentRequest as CancelFileRequest } from '../shared/attachments/DeleteAttachmentRequest.js';
+import type { ReadAttachmentRequest } from '../shared/attachments/ReadAttachmentRequest.js';
+import type { SaveAttachmentRequest } from '../shared/attachments/SaveAttachmentRequest.js';
 import { authenticationService } from '../services/server-authentication.service.js';
 import { attachmentService } from '../services/attachment.service.js';
 import { withIpcErrorHandling } from './ipc-handler.js';
@@ -12,7 +10,7 @@ import { withIpcErrorHandling } from './ipc-handler.js';
 export function registerAttachmentHandlers(): void {
   ipcMain.handle(
     FILE_CHANNELS.save,
-    withIpcErrorHandling((event, request: SaveChatFileRequest) =>
+    withIpcErrorHandling((event, request: SaveAttachmentRequest) =>
       attachmentService.saveAttachment(request.chatId, request.name, request.bytes),
     ),
   );
@@ -31,7 +29,7 @@ export function registerAttachmentHandlers(): void {
 
   ipcMain.handle(
     FILE_CHANNELS.read,
-    withIpcErrorHandling((event, request: ReadChatFileRequest) =>
+    withIpcErrorHandling((event, request: ReadAttachmentRequest) =>
       attachmentService.readAttachment(request.chatId, request.attachmentID, request.offset),
     ),
   );

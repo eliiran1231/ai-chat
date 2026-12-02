@@ -1,6 +1,7 @@
 import { mkdir, open, readdir, rm, rmdir, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
-import type { ListedChatFile, ReadChatFileChunk } from '../shared/files/ChatFile.js';
+import type { ListedFile } from '../shared/files/ListedFile.js';
+import type { ReadChatFileChunk } from '../shared/files/ReadChatFileChunk.js';
 
 export class FileExplorerService {
   constructor() {}
@@ -78,9 +79,9 @@ export class FileExplorerService {
     }
   }
 
-  async listFiles(baseChatDirectoryFiles: string): Promise<ListedChatFile[]> {
+  async listFiles(baseChatDirectoryFiles: string): Promise<ListedFile[]> {
     const directories = await this.listDirectories(baseChatDirectoryFiles);
-    const files: ListedChatFile[] = [];
+    const files: ListedFile[] = [];
     for (const directoryPath of directories) {
       const entries = await readdir(directoryPath, {
         withFileTypes: true,

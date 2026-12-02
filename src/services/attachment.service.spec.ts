@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { FILE_CHANNELS, type ReadChatFileChunk } from '../../shared/files/ChatFile';
+import { FILE_CHANNELS } from '../../shared/files/ChatFile';
+import type { ReadChatFileChunk } from '../../shared/files/ReadChatFileChunk';
 import { AttachmentService } from './attachment.service';
 import { ElectronService } from './electron.service';
 

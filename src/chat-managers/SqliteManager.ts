@@ -8,7 +8,7 @@ import { SqliteProvider } from '../chat-providers/SqliteProvider';
 import { AcceptedEditCandidate } from '../classes/Proposals';
 import { Unsent } from '../app/types/Unsent';
 import { AttachmentService } from '../services/attachment.service';
-import { CURRENT_FILE_SYMBOL } from '../../shared/files/ChatFile';
+import { CURRENT_WRITING_SYMBOL } from '../../shared/files/Constants';
 
 const isUUID = (attachmentID: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(attachmentID);
@@ -37,7 +37,7 @@ export class SqliteManager extends ChatManager {
 
   override async onFileCanceled(filePath?: string): Promise<void> {
     if (!filePath) {
-      await this.attachmentService.cancelAttachment(this.chat.id(), CURRENT_FILE_SYMBOL);
+      await this.attachmentService.cancelAttachment(this.chat.id(), CURRENT_WRITING_SYMBOL);
       return;
     }
     const attachmentID = filePath.split(/[\\/]/).at(-2);
