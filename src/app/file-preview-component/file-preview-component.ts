@@ -50,11 +50,11 @@ export class FilePreviewComponent {
     });
   }
 
-  closed = output<string | undefined>();
+  canceled = output<string | undefined>();
   submitted = output<{ value: string; options?: MessageOptions; file: File }>();
 
   closePreview(): void {
-    this.closed.emit(this.fileInfo()?.url);
+    this.canceled.emit(this.fileInfo()?.url);
   }
 
   submitFile(message: string): void {

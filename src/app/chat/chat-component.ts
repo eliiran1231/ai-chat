@@ -140,14 +140,12 @@ export class ChatComponent {
     this.isAnswerSheetOpen.set(isOpen);
   }
 
-  closePreviewAndCancelFile(filePath: string | undefined): void {
-    // הקובץ כבר נשמר בתיקייה ואז אני מוחק אותו בחוץ
+  cancelPreview(filePath: string | undefined, isSent = true): void {
     this.attachmentFile.set(undefined);
     if (filePath !== undefined) this.chat().onFileCanceled(filePath);
   }
 
-  closePreviewPageAndAttachedFileSaved(file: File) {
-    // הקובץ נשמר בתיקייה
+  closePreview(file: File) {
     this.attachmentFile.set(undefined);
     this.chat().onFileSubmited(file);
   }

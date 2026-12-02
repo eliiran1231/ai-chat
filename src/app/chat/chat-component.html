@@ -4,10 +4,8 @@
     [onFileSelected]="chat().onFileSelected"
     [onFileCanceled]="chat().onFileCanceled"
     [initialCaption]="chat().draftMessage()"
-    (submitted)="
-      closePreviewPageAndAttachedFileSaved($event.file); sendMessage($event.value, $event.options)
-    "
-    (closed)="closePreviewAndCancelFile($event)"
+    (submitted)="closePreview($event.file); sendMessage($event.value, $event.options)"
+    (canceled)="cancelPreview($event)"
   ></app-file-preview-component>
 } @else {
   <section class="chat-shell" [class.chat-shell--editing]="editingMessage()">
