@@ -15,6 +15,7 @@ import { authenticationService } from './services/server-authentication.service.
 import { registerSyncHandlers } from './ipc/sync.handler.js';
 import { registerLanguageHandlers } from './ipc/language.handler.js';
 import { registerAttachmentHandlers } from './ipc/attachment.handler.js';
+import { rendererEntryUrl, setTrustedIpcSender } from './ipc/ipc-handler.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -129,6 +130,7 @@ function createWindow(): void {
     },
   });
   mainWindow = win;
+  setTrustedIpcSender(win.webContents);
 
   win.once('ready-to-show', () => {
     win.focus();
@@ -145,6 +147,7 @@ function createWindow(): void {
   win.on('closed', () => {
     if (mainWindow === win) {
       mainWindow = null;
+      setTrustedIpcSender(null);
     }
   });
 
@@ -166,7 +169,7 @@ function createWindow(): void {
     }
   });
 
-  win.loadFile(path.join(__dirname, './dist/ai-chat/browser/index.html'));
+  win.loadURL(rendererEntryUrl);
 }
 
 function bootstrap(): void {
