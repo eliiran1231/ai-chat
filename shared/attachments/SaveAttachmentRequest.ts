@@ -1,5 +1,8 @@
+import { Uuid } from "../Uuid.js";
+
 export interface SaveAttachmentRequest {
-  chatId: string;
+  attachmentId: Uuid;
+  chatId: Uuid;
   name: string;
   type: string;
   bytes: Uint8Array;

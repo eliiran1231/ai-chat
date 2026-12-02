@@ -4,5 +4,3 @@ export const FILE_CHANNELS = {
   read: 'files:read',
   cancel: 'files:cancel',
 } as const;
-
-export const CURRENT_WRITING_SYMBOL = 'current';

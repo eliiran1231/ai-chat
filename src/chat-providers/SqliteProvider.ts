@@ -11,7 +11,7 @@ import { Supporter } from '../classes/Supporter';
 import { SupporterRecord } from '../interfaces/db/SupporterRecord';
 import { Agent } from '../classes/Agent';
 import { ChatRecord } from '../interfaces/db/ChatRecord';
-import { Uuid } from '../interfaces/db/Uuid';
+import { Uuid } from '../../shared/Uuid';
 import { SqliteManager } from '../chat-managers/SqliteManager';
 import { AuthenticationProvider } from '../interfaces/auth/AuthenticationProvider';
 import { PowerSyncAuthenticationService } from '../authenticators/powersync.authenticator';

@@ -3,7 +3,7 @@ import { Agent } from "../classes/Agent";
 import { Chat, ChatOptions } from "../classes/Chat";
 import { Message } from "../classes/Message";
 import { AuthenticationProvider } from "./auth/AuthenticationProvider";
-import { Uuid } from "./db/Uuid";
+import { Uuid } from "../../shared/Uuid";
 import { Unsent } from '../app/types/Unsent';
 
 export interface ChatProviderMetadata {

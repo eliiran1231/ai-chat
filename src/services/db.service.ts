@@ -7,7 +7,7 @@ import { CreateSupporterRecordInput } from '../interfaces/db/CreateSupporterReco
 import { MessageRecord } from '../interfaces/db/MessageRecord';
 import { SupporterRecord } from '../interfaces/db/SupporterRecord';
 import { UpdateSupporterAgentInput } from '../interfaces/db/UpdateSupporterAgentInput';
-import { Uuid } from '../interfaces/db/Uuid';
+import { Uuid } from '../../shared/Uuid';
 import { CommitMessageInput } from '../interfaces/db/CommitMessageInput';
 import { CommitChatInput } from '../interfaces/db/CommitChatInput';
 import { CommitSupporterInput } from '../interfaces/db/CommitSupporterInput';

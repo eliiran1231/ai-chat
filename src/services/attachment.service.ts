@@ -6,15 +6,17 @@ import type { ListedFile } from '../../shared/files/ListedFile';
 import type { ReadChatFileChunk } from '../../shared/files/ReadChatFileChunk';
 import type { ReadAttachmentRequest } from '../../shared/attachments/ReadAttachmentRequest';
 import type { SaveAttachmentRequest } from '../../shared/attachments/SaveAttachmentRequest';
+import { Uuid } from '../../shared/Uuid';
 
 
 @Injectable({ providedIn: 'root' })
 export class AttachmentService {
   private readonly electronService = inject(ElectronService);
 
-  async saveAttachment(file: File, chatId: string): Promise<string> {
+  async saveAttachment(file: File, chatId: Uuid, attachmentId: Uuid): Promise<string> {
     const request: SaveAttachmentRequest = {
       chatId,
+      attachmentId,
       name: file.name,
       type: file.type,
       bytes: new Uint8Array(await file.arrayBuffer()),

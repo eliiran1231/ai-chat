@@ -1,6 +1,6 @@
 import type { MessageSenderRecord } from '../../../shared/messages/MessageSenderRecord.js';
 import type { Attachment, MessageType } from '../../classes/Message';
-import type { Uuid } from './Uuid';
+import type { Uuid } from '../../../shared/Uuid.js';
 import type { ValidatorSpec } from '../validation/ValidatorSpec';
 import type { AnswerSelectionMode } from '../../classes/Question';
 import type { MessageStatus } from '../../enums/MessagesStatus';

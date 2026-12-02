@@ -11,20 +11,18 @@ import { Message, MessageOptions } from '../../classes/Message';
 import { NgScrollbar } from 'ngx-scrollbar';
 import { NgScrollReachDrop } from 'ngx-scrollbar/reached-event';
 import { LucideChevronsDown, LucideDynamicIcon } from '@lucide/angular';
-import { Uuid } from '../../interfaces/db/Uuid';
+import { Uuid } from '../../../shared/Uuid';
 import { ChatMessageDatePipe } from '../../utils/chat-message-date.pipe';
 import {
   shouldShowDateSeparator,
   shouldShowMessageTail,
 } from '../../utils/chat-message-date-separator';
 import { TranslatePipe } from '../shared/translate.pipe';
-import { MessageCollection } from '../../classes/MessageCollection';
 import { EditProposal } from '../../classes/Proposals';
 
 type AttachmentPreview = {
   file: File;
   chat: Chat;
-  save: Promise<string | undefined>;
   path?: string;
 };
 
@@ -150,20 +148,12 @@ export class ChatComponent {
     this.isAnswerSheetOpen.set(isOpen);
   }
 
-  cancelPreview(): void {
+  async cancelPreview(): Promise<void> {
     const preview = this.attachmentPreview();
     if (!preview) return;
 
     this.attachmentPreview.set(undefined);
-    this.attachmentCleanup = this.removePreviewAttachment(preview).catch((error) =>
-      console.error(error),
-    );
-  }
-
-  private async removePreviewAttachment(preview: AttachmentPreview): Promise<void> {
-    // A preview can close before the save supplies the path needed for cleanup.
-    const path = preview.path || (await preview.save);
-    if (path) await preview.chat.onFileCanceled(path);
+    await preview.chat.onFileCanceled(preview.path);    
   }
 
   closePreview(file: File): void {
@@ -173,21 +163,11 @@ export class ChatComponent {
   }
 
   async openPreviewPage(file: File): Promise<void> {
-    this.cancelPreview();
     const chat = this.chat();
-    const save = this.attachmentCleanup
-      .then(() => (this.attachmentPreview() === preview ? chat.onFileSelected(file) : undefined))
-      .catch((error) => {
-        console.error(error);
-        return undefined;
-      });
-    const preview: AttachmentPreview = { file, chat, save };
+    const preview: AttachmentPreview = { file, chat };
     this.attachmentPreview.set(preview);
-
-    const path = await save;
-    if (path && this.attachmentPreview() === preview) {
-      this.attachmentPreview.set({ ...preview, path });
-    }
+    preview.path = await chat.onFileSelected(file);
+    this.attachmentPreview.update(() => ({ ...preview }));
   }
 
   updateSearch(query: string): void {

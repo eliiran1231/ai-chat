@@ -3,7 +3,7 @@ import { Message } from './Message';
 import { MessageStatus } from '../enums/MessagesStatus';
 import { Supporter } from './Supporter';
 import { Client } from './Client';
-import { Uuid } from '../interfaces/db/Uuid';
+import { Uuid } from '../../shared/Uuid';
 import { SyncedEntity } from './SyncedEntity';
 import type { ChatManager } from './ChatManager';
 import { syncedSignal, SyncedSignal } from '../signals/syncedSignal';

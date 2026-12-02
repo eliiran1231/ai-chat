@@ -10,7 +10,7 @@ export function registerAttachmentHandlers(): void {
   ipcMain.handle(
     FILE_CHANNELS.save,
     withIpcErrorHandling((event, request: SaveAttachmentRequest) =>
-      attachmentService.saveAttachment(request.chatId, request.name, request.bytes),
+      attachmentService.saveAttachment(request.chatId, request.attachmentId, request.name, request.bytes),
     ),
   );
 

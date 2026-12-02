@@ -8,7 +8,6 @@ import { SqliteProvider } from '../chat-providers/SqliteProvider';
 import { AcceptedEditCandidate } from '../classes/Proposals';
 import { Unsent } from '../app/types/Unsent';
 import { AttachmentService } from '../services/attachment.service';
-import { CURRENT_WRITING_SYMBOL } from '../../shared/files/Constants';
 
 const isUUID = (attachmentID: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(attachmentID);
@@ -17,8 +16,7 @@ export class SqliteManager extends ChatManager {
   dbService: DbService;
   attachmentService: AttachmentService;
   pendingMessagePersists = new WeakMap<Unsent<Message>, Promise<void>>();
-  private readonly unsentMessages = new Set<Unsent<Message>>();
-  private operation: Promise<void> = Promise.resolve();
+  lastAttachmentId: string | undefined;
 
   constructor(injector: Injector, sqliteProvider: SqliteProvider) {
     super(injector, sqliteProvider);
@@ -31,13 +29,16 @@ export class SqliteManager extends ChatManager {
   }
 
   override async onFileSelected(file: File): Promise<string> {
-    const filePath = await this.attachmentService.saveAttachment(file, this.chat.id());
+    const attachmentID = crypto.randomUUID();
+    this.lastAttachmentId = attachmentID;
+    const filePath = await this.attachmentService.saveAttachment(file, this.chat.id(), attachmentID);
     return filePath;
   }
 
   override async onFileCanceled(filePath?: string): Promise<void> {
     if (!filePath) {
-      await this.attachmentService.cancelAttachment(this.chat.id(), CURRENT_WRITING_SYMBOL);
+      if (!this.lastAttachmentId) return;
+      await this.attachmentService.cancelAttachment(this.chat.id(), this.lastAttachmentId);
       return;
     }
     const attachmentID = filePath.split(/[\\/]/).at(-2);
