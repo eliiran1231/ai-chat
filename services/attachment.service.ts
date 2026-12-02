@@ -14,9 +14,7 @@ export type AttachmentWritingJob = {
 };
 
 export class AttachmentService {
-  constructor() {}
-
-  readonly attacmentsFolder = 'attachments';
+  readonly attachmentsFolder = 'attachments';
   readonly root = path.join(app.getPath('userData'));
   private readonly isUUID = (chatId: string) =>
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(chatId);
@@ -28,7 +26,7 @@ export class AttachmentService {
     const attachmentDirectoryId = attachmentId ?? randomUUID();
     const attachmentPath = path.join(
       this.root,
-      this.attacmentsFolder,
+      this.attachmentsFolder,
       chatId,
       attachmentDirectoryId,
     );
@@ -85,7 +83,7 @@ export class AttachmentService {
 
   async listAttachments(chatId: string): Promise<ListedFile[]> {
     if (!this.isUUID(chatId)) throw new Error('Invalid chatId.');
-    const attachmentPath = path.join(this.root, this.attacmentsFolder, chatId);
+    const attachmentPath = path.join(this.root, this.attachmentsFolder, chatId);
     return fileExplorerService.listFiles(attachmentPath);
   }
 
