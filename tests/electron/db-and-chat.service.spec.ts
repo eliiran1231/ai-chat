@@ -17,6 +17,9 @@ const database = vi.hoisted(() => ({
 const listeners = vi.hoisted(() => ({ statusChanged: undefined as undefined | ((status: any) => void) }));
 
 vi.mock('electron', () => ({ app: { getPath: () => 'test-user-data' } }));
+vi.mock('../../services/attachment.service.js', () => ({
+  attachmentService: { deleteChatAttachments: vi.fn().mockResolvedValue(undefined) },
+}));
 vi.mock('@powersync/node', async (importOriginal) => {
   const original = await importOriginal<typeof import('@powersync/node')>();
   class MockPowerSyncDatabase {
@@ -29,6 +32,7 @@ vi.mock('@powersync/node', async (importOriginal) => {
 
 import { DbService } from '../../services/db.service.ts';
 import { ChatService } from '../../services/chat.service.ts';
+import { attachmentService } from '../../services/attachment.service.js';
 import { chats, drizzleSchema } from '../../services/drizzle-schema.ts';
 import { wrapPowerSyncWithDrizzle } from '@powersync/drizzle-driver';
 
@@ -150,5 +154,6 @@ describe('ChatService.deleteChat', () => {
     expect(writeTransaction).toHaveBeenCalledOnce();
     expect(execute).toHaveBeenCalledTimes(2);
     expect(executeRaw).toHaveBeenCalledOnce();
+    expect(attachmentService.deleteChatAttachments).toHaveBeenCalledExactlyOnceWith('chat-1');
   });
 });

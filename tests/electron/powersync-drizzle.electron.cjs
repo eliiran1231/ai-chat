@@ -109,19 +109,47 @@ async function run() {
       avatar: { type: 'text', value: 'CC' },
     });
     await reportProgress('creating-cascade-children');
-    await messageService.createMessage({
-      id: 'cascade-message',
-      chatId: cascadeChat.id,
-      value: 'Delete me',
-      time: '2026-01-01T00:00:00.000Z',
-    });
+    const cascadeFiles = [];
+    for (const id of ['cascade-message', 'cascade-locked-message']) {
+      const url = await attachmentService.saveAttachment(
+        cascadeChat.id, randomUUID(), 'file.txt', Buffer.from(id),
+      );
+      cascadeFiles.push(url);
+      await messageService.createMessage({
+        id,
+        chatId: cascadeChat.id,
+        value: 'Delete me',
+        time: '2026-01-01T00:00:00.000Z',
+        attachment: { url, name: 'file', extension: 'txt', type: 'text/plain', size: id.length },
+        deletable: id !== 'cascade-locked-message',
+      });
+    }
+    cascadeFiles.push(await attachmentService.saveAttachment(
+      cascadeChat.id, randomUUID(), 'draft.txt', Buffer.from('Unsent attachment'),
+    ));
     await supporterService.createSupporter({
       id: 'cascade-supporter',
       chatId: cascadeChat.id,
       agentName: 'Agent',
     });
+    await reportProgress('checking-cascade-rollback');
+    const rollbackError = new Error('Force a chat deletion rollback');
+    const rollbackChatService = new ChatService({
+      ...serviceDatabase,
+      orm: {
+        transaction: (callback) => orm.transaction(async (transaction) => {
+          await callback(transaction);
+          throw rollbackError;
+        }),
+      },
+    });
+    await assert.rejects(rollbackChatService.deleteChat(cascadeChat.id), (error) => error === rollbackError);
+    assert.equal((await messageService.getChatMessages(cascadeChat.id, 0, 20)).length, 2);
+    for (const file of cascadeFiles) await access(file);
+
     await reportProgress('deleting-cascade');
-    await chatService.deleteChat(cascadeChat.id);
+    assert.equal(await chatService.deleteChat(cascadeChat.id), true);
+    await assert.rejects(access(path.dirname(path.dirname(cascadeFiles[0]))), { code: 'ENOENT' });
 
     await reportProgress('checking-cascade');
     const cascadeRows = {
@@ -199,7 +227,7 @@ async function run() {
     const attachments = new Map();
     for (const id of ['attachment-deletable', 'attachment-locked', 'attachment-unselected']) {
       const url = await attachmentService.saveAttachment(
-        attachmentChatId, 'file.txt', Buffer.from(id),
+        attachmentChatId, randomUUID(), 'file.txt', Buffer.from(id),
       );
       const attachment = { url, name: 'file', extension: 'txt', type: 'text/plain', size: id.length };
       attachments.set(id, attachment);

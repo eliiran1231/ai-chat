@@ -2,6 +2,7 @@ import { dbService, type DbService } from './db.service.js';
 import { randomUUID } from 'crypto';
 import { desc, eq } from 'drizzle-orm';
 import { chats, messages, supporters, type ChatRow } from './drizzle-schema.js';
+import { attachmentService } from './attachment.service.js';
 
 type Uuid = string;
 
@@ -115,7 +116,7 @@ export class ChatService {
   }
 
   async deleteChat(chatId: Uuid): Promise<boolean> {
-    return this.db.orm.transaction(async (transaction) => {
+    const deleted = await this.db.orm.transaction(async (transaction) => {
       await transaction.delete(messages).where(eq(messages.chatId, chatId));
       await transaction.delete(supporters).where(eq(supporters.chatId, chatId));
       const rows = await transaction
@@ -124,6 +125,13 @@ export class ChatService {
         .returning({ id: chats.id });
       return rows.length > 0;
     });
+
+    if (deleted) {
+      await attachmentService.deleteChatAttachments(chatId).catch((error) => {
+        console.error(`Failed to delete attachments for chat ${chatId}.`, error);
+      });
+    }
+    return deleted;
   }
 
   private mapChatRow(row: ChatRow) {

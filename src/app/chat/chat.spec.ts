@@ -6,7 +6,7 @@ import { Chat } from '../../classes/Chat';
 import { Message } from '../../classes/Message';
 import { DeleteProposal, EditProposal } from '../../classes/Proposals';
 import { Supporter } from '../../classes/Supporter';
-import { Uuid } from '../../interfaces/db/Uuid';
+import type { Uuid } from '../../../shared/Uuid';
 import { createChatManagerStub } from '../../testing/chat-manager.stub';
 import { sanitizeMarkdown } from '../../utils/sanitize-markdown';
 import { ChatInputComponent } from '../chat-input-component/chat-input-component';
@@ -112,7 +112,7 @@ describe('ChatComponent', () => {
     expect(fixture.nativeElement.querySelector('app-file-preview-component')).toBeNull();
   });
 
-  it('cancels the previous attachment before saving a replacement', async () => {
+  it('can send a replacement while the previous attachment is still being canceled', async () => {
     const chat = await renderChat();
     const file = new File(['hello'], 'hello.txt', { type: 'text/plain' });
     const replacement = new File(['replacement'], 'replacement.txt', { type: 'text/plain' });
@@ -143,11 +143,7 @@ describe('ChatComponent', () => {
 
     const sendButton = preview.nativeElement.querySelector('.send-button') as HTMLButtonElement;
     expect(cancelFile).toHaveBeenCalledExactlyOnceWith(savedPath);
-    expect(saveFile).toHaveBeenCalledExactlyOnceWith(file);
-    expect(sendButton.disabled).toBe(true);
-
-    finishCanceling();
-    await vi.waitFor(() => expect(saveFile).toHaveBeenNthCalledWith(2, replacement));
+    expect(saveFile).toHaveBeenNthCalledWith(2, replacement);
     expect(sendButton.disabled).toBe(true);
 
     finishSaving(replacementPath);
@@ -156,9 +152,10 @@ describe('ChatComponent', () => {
       expect(sendButton.disabled).toBe(false);
     });
     expect(preview.nativeElement.querySelector('.file-name')?.textContent).toBe('replacement');
+    finishCanceling();
   });
 
-  it('cleans up an attachment whose save finishes after the preview closes', async () => {
+  it('cancels a pending attachment without reopening the preview when the save finishes', async () => {
     const chat = await renderChat();
     let finishSaving!: (path: string) => void;
     const save = new Promise<string>((resolve) => {
@@ -173,10 +170,12 @@ describe('ChatComponent', () => {
 
     const closeButton = fixture.nativeElement.querySelector('.close-button') as HTMLButtonElement;
     closeButton.click();
+    expect(cancelFile).toHaveBeenCalledExactlyOnceWith(undefined);
     const savedPath = 'attachments/test-chat/saved-file';
     finishSaving(savedPath);
     await opening;
-    await vi.waitFor(() => expect(cancelFile).toHaveBeenCalledExactlyOnceWith(savedPath));
+    expect(cancelFile).toHaveBeenCalledTimes(2);
+    expect(cancelFile).toHaveBeenLastCalledWith(savedPath);
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('app-file-preview-component')).toBeNull();

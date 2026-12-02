@@ -23,6 +23,7 @@ import { EditProposal } from '../../classes/Proposals';
 type AttachmentPreview = {
   file: File;
   chat: Chat;
+  saving?: boolean;
   path?: string;
 };
 
@@ -64,7 +65,6 @@ export class ChatComponent {
   readonly scrollDownIcon = LucideChevronsDown;
   deleteChat = output<Chat>();
   attachmentPreview = signal<AttachmentPreview | undefined>(undefined);
-  private attachmentCleanup = Promise.resolve();
   searchQuery = signal('');
   matchingMessageIds = computed(() => {
     const normalizedQuery = this.searchQuery().trim().toLocaleLowerCase();
@@ -153,7 +153,9 @@ export class ChatComponent {
     if (!preview) return;
 
     this.attachmentPreview.set(undefined);
-    await preview.chat.onFileCanceled(preview.path);    
+    if (preview.saving || preview.path) {
+      await preview.chat.onFileCanceled(preview.path).catch(console.error);
+    }
   }
 
   closePreview(file: File): void {
@@ -163,11 +165,24 @@ export class ChatComponent {
   }
 
   async openPreviewPage(file: File): Promise<void> {
+    void this.cancelPreview();
     const chat = this.chat();
-    const preview: AttachmentPreview = { file, chat };
+    const preview: AttachmentPreview = { file, chat, saving: true };
     this.attachmentPreview.set(preview);
-    preview.path = await chat.onFileSelected(file);
-    this.attachmentPreview.update(() => ({ ...preview }));
+
+    try {
+      const path = await chat.onFileSelected(file);
+      if (this.attachmentPreview() === preview) {
+        this.attachmentPreview.set({ file, chat, path });
+      } else if (path) {
+        // Cancellation can reach Electron before the renderer finishes reading the file.
+        await chat.onFileCanceled(path).catch(console.error);
+      }
+    } catch (error) {
+      if (this.attachmentPreview() === preview) console.error(error);
+    } finally {
+      preview.saving = false;
+    }
   }
 
   updateSearch(query: string): void {

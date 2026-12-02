@@ -76,6 +76,30 @@ function isAttachmentPayload(value: unknown): value is AttachmentPayload {
   );
 }
 
+function parseAttachmentColumn(db: DbService, row: Pick<MessageRow, 'id' | 'attachment'>) {
+  const parsedValue = db.parseJsonColumn(row.attachment, 'attachment', row.id);
+  if (parsedValue === undefined) return undefined;
+  if (isAttachmentPayload(parsedValue)) return parsedValue;
+
+  console.warn(`Unexpected attachment payload for message ${row.id}.`, parsedValue);
+  return undefined;
+}
+
+async function deleteMessageAttachment(
+  db: DbService,
+  row: Pick<MessageRow, 'id' | 'chatId' | 'attachment'>,
+): Promise<void> {
+  if (row.attachment === null) return;
+
+  try {
+    const attachment = parseAttachmentColumn(db, row);
+    if (!attachment) return;
+    await attachmentService.cancelAttachment(row.chatId, path.basename(path.dirname(attachment.url)));
+  } catch (error) {
+    console.error(`Failed to delete attachment for message ${row.id}.`, error);
+  }
+}
+
 export class MessageService {
   constructor(private readonly db: DbService) {}
 
@@ -157,9 +181,7 @@ export class MessageService {
       .where(and(eq(messages.id, messageId), eq(messages.deletable, 1)))
       .returning({ id: messages.id, chatId: messages.chatId, attachment: messages.attachment });
     if (!row) return false;
-    void this.deleteMessageAttachment(row).catch((error) => {
-      console.error(`Failed to delete attachment for message ${messageId}.`, error);
-    });
+    void deleteMessageAttachment(this.db, row);
     return true;
   }
 
@@ -171,9 +193,7 @@ export class MessageService {
       .returning({ id: messages.id, chatId: messages.chatId, attachment: messages.attachment });
 
     for (const row of rows) {
-      void this.deleteMessageAttachment(row).catch((error) => {
-        console.error(`Failed to delete attachment for message ${row.id}.`, error);
-      });
+      void deleteMessageAttachment(this.db, row);
     }
 
     return rows.map((row) => row.id);
@@ -214,17 +234,6 @@ export class MessageService {
     });
   }
 
-  private async deleteMessageAttachment(
-    row: Pick<MessageRow, 'id' | 'chatId' | 'attachment'>,
-  ): Promise<void> {
-    const attachment = this.parseAttachmentColumn(row.attachment, 'attachment', row.id);
-    if (!attachment) return;
-    await attachmentService.cancelAttachment(
-      row.chatId,
-      path.basename(path.dirname(attachment.url)),
-    );
-  }
-
   private mapMessageRow(row: MessageRow) {
     return {
       id: row.id,
@@ -238,7 +247,7 @@ export class MessageService {
       status: row.status,
       editable: Boolean(row.editable),
       deletable: Boolean(row.deletable),
-      attachment: this.parseAttachmentColumn(row.attachment, 'attachment', row.id),
+      attachment: parseAttachmentColumn(this.db, row),
       possibleAnswers: this.parseStringArrayColumn(row.possibleAnswers, 'possible_answers', row.id),
       answerSelectionMode: this.parseAnswerSelectionMode(row.answerSelectionMode, row.id),
       validatorSpec: this.db.parseJsonColumn(row.validatorSpec, 'validator_spec', row.id),
@@ -285,24 +294,6 @@ export class MessageService {
     }
 
     if (Array.isArray(parsedValue) && parsedValue.every((item) => typeof item === 'string')) {
-      return parsedValue;
-    }
-
-    console.warn(`Unexpected ${fieldName} payload for message ${rowId}.`, parsedValue);
-    return undefined;
-  }
-
-  private parseAttachmentColumn(
-    value: string | null,
-    fieldName: string,
-    rowId: Uuid,
-  ): AttachmentPayload | undefined {
-    const parsedValue = this.db.parseJsonColumn(value, fieldName, rowId);
-    if (parsedValue === undefined) {
-      return undefined;
-    }
-
-    if (isAttachmentPayload(parsedValue)) {
       return parsedValue;
     }
 
