@@ -1,11 +1,9 @@
-import { mkdir, open, readdir, rm, rmdir, writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, rm, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import type { ListedFile } from '../shared/files/ListedFile.js';
 import type { ReadChatFileChunk } from '../shared/files/ReadChatFileChunk.js';
 
 export class FileExplorerService {
-  constructor() {}
-
   async readFile(filePath: string, offset = 0): Promise<ReadChatFileChunk> {
     if (!Number.isSafeInteger(offset) || offset < 0) {
       throw new Error('Invalid file offset.');

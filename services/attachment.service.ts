@@ -42,15 +42,18 @@ export class AttachmentService {
     };
   }
 
-  private releaseCurrentAttachmentWrite(chatId: string) {
+  private releaseCurrentAttachmentWrite(chatId: string, writeJob: AttachmentWritingJob) {
+    if (this.writes[chatId] !== writeJob) {
+      throw new Error('Attempted to release a write job that is not the current write job.');
+    }
     delete this.writes[chatId];
   }
 
   async saveAttachment(chatId: string, name: string, bytes: Uint8Array): Promise<string> {
     const attachmentDirectory = this.getAttachmentDirectory(chatId);
     this.setCurrentAttachmentWrite(chatId, attachmentDirectory);
+    const attachmentWrite = this.getCurrentAttachmentWrite(chatId);
     try {
-      const attachmentWrite = this.getCurrentAttachmentWrite(chatId);
       attachmentWrite.completion = fileExplorerService.writeFile(
         attachmentDirectory,
         name,
@@ -60,10 +63,10 @@ export class AttachmentService {
       if (!attachmentWrite.controller.signal.aborted) await attachmentWrite.completion;
       return path.join(attachmentDirectory, name);
     } catch (e) {
-      await fileExplorerService.deleteDirectory(attachmentDirectory);
+      await fileExplorerService.deleteDirectory(attachmentDirectory).catch(console.error);
       throw e;
     } finally {
-      this.releaseCurrentAttachmentWrite(chatId);
+      this.releaseCurrentAttachmentWrite(chatId, attachmentWrite);
     }
   }
 
@@ -73,12 +76,12 @@ export class AttachmentService {
       if (!attachmentWrite) return;
       attachmentWrite.controller.abort();
       await attachmentWrite.completion?.catch(() => {});
-      await fileExplorerService.deleteDirectory(attachmentWrite.directoryPath);
+      await fileExplorerService.deleteDirectory(attachmentWrite.directoryPath).catch(console.error);
       return;
     }
 
     const attachmentPath = this.getAttachmentDirectory(chatId, attachmentId);
-    await fileExplorerService.deleteDirectory(attachmentPath);
+    await fileExplorerService.deleteDirectory(attachmentPath).catch(console.error);
   }
 
   async listAttachments(chatId: string): Promise<ListedFile[]> {

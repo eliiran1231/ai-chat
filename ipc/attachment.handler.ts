@@ -3,7 +3,6 @@ import { FILE_CHANNELS } from '../shared/files/Constants.js';
 import type { DeleteAttachmentRequest as CancelFileRequest } from '../shared/attachments/DeleteAttachmentRequest.js';
 import type { ReadAttachmentRequest } from '../shared/attachments/ReadAttachmentRequest.js';
 import type { SaveAttachmentRequest } from '../shared/attachments/SaveAttachmentRequest.js';
-import { authenticationService } from '../services/server-authentication.service.js';
 import { attachmentService } from '../services/attachment.service.js';
 import { withIpcErrorHandling } from './ipc-handler.js';
 
