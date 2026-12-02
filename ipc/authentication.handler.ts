@@ -34,7 +34,10 @@ export function registerAuthenticationHandlers(): void {
       return user;
     }),
   );
-  ipcMain.handle(AUTH_CHANNELS.getCurrentUser, () => authenticationService.getCurrentUser());
+  ipcMain.handle(
+    AUTH_CHANNELS.getCurrentUser,
+    withIpcErrorHandling(() => authenticationService.getCurrentUser()),
+  );
   ipcMain.handle(
     AUTH_CHANNELS.logout,
     withIpcErrorHandling(async (_event: IpcMainInvokeEvent, policy = defaultLogoutPolicy) => {

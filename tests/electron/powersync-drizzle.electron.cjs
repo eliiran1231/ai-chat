@@ -1,8 +1,25 @@
 const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
 const { app } = require('electron');
-const { mkdtemp, rm, writeFile } = require('node:fs/promises');
+const { access, mkdtemp, readFile, rm, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
+
+async function waitForAttachmentDeletion(filePath) {
+  const directory = path.dirname(filePath);
+  const deadline = performance.now() + 5_000;
+  while (performance.now() < deadline) {
+    try {
+      await access(directory);
+    } catch (error) {
+      if (error.code === 'ENOENT') return;
+      throw error;
+    }
+    await delay(20);
+  }
+  await assert.rejects(access(directory), { code: 'ENOENT' }, `Attachment directory still exists: ${directory}`);
+}
 
 async function run() {
   await app.whenReady();
@@ -11,7 +28,10 @@ async function run() {
   const reportProgress = (stage) => writeFile(resultPath, JSON.stringify({ stage }), 'utf8');
   await reportProgress('app-ready');
 
-  const [powerSync, drizzleDriver, drizzle, powerSyncSchema, schema, chatModule, messageModule, supporterModule] =
+  const testDirectory = await mkdtemp(path.join(tmpdir(), 'ai-chat-drizzle-'));
+  app.setPath('userData', testDirectory);
+
+  const [powerSync, drizzleDriver, drizzle, powerSyncSchema, schema, chatModule, messageModule, supporterModule, attachmentModule] =
     await Promise.all([
       import('@powersync/node'),
       import('@powersync/drizzle-driver'),
@@ -21,6 +41,7 @@ async function run() {
       import('../../services/chat.service.js'),
       import('../../services/message.service.js'),
       import('../../services/supporter.service.js'),
+      import('../../services/attachment.service.js'),
     ]);
 
   const { PowerSyncDatabase } = powerSync;
@@ -31,8 +52,8 @@ async function run() {
   const { ChatService } = chatModule;
   const { MessageService } = messageModule;
   const { SupporterService } = supporterModule;
+  const { attachmentService } = attachmentModule;
 
-  const testDirectory = await mkdtemp(path.join(tmpdir(), 'ai-chat-drizzle-'));
   const database = new PowerSyncDatabase({
     schema: AppSchema,
     database: { dbFilename: path.join(testDirectory, 'test.sqlite') },
@@ -88,19 +109,47 @@ async function run() {
       avatar: { type: 'text', value: 'CC' },
     });
     await reportProgress('creating-cascade-children');
-    await messageService.createMessage({
-      id: 'cascade-message',
-      chatId: cascadeChat.id,
-      value: 'Delete me',
-      time: '2026-01-01T00:00:00.000Z',
-    });
+    const cascadeFiles = [];
+    for (const id of ['cascade-message', 'cascade-locked-message']) {
+      const url = await attachmentService.saveAttachment(
+        cascadeChat.id, randomUUID(), 'file.txt', Buffer.from(id),
+      );
+      cascadeFiles.push(url);
+      await messageService.createMessage({
+        id,
+        chatId: cascadeChat.id,
+        value: 'Delete me',
+        time: '2026-01-01T00:00:00.000Z',
+        attachment: { url, name: 'file', extension: 'txt', type: 'text/plain', size: id.length },
+        deletable: id !== 'cascade-locked-message',
+      });
+    }
+    cascadeFiles.push(await attachmentService.saveAttachment(
+      cascadeChat.id, randomUUID(), 'draft.txt', Buffer.from('Unsent attachment'),
+    ));
     await supporterService.createSupporter({
       id: 'cascade-supporter',
       chatId: cascadeChat.id,
       agentName: 'Agent',
     });
+    await reportProgress('checking-cascade-rollback');
+    const rollbackError = new Error('Force a chat deletion rollback');
+    const rollbackChatService = new ChatService({
+      ...serviceDatabase,
+      orm: {
+        transaction: (callback) => orm.transaction(async (transaction) => {
+          await callback(transaction);
+          throw rollbackError;
+        }),
+      },
+    });
+    await assert.rejects(rollbackChatService.deleteChat(cascadeChat.id), (error) => error === rollbackError);
+    assert.equal((await messageService.getChatMessages(cascadeChat.id, 0, 20)).length, 2);
+    for (const file of cascadeFiles) await access(file);
+
     await reportProgress('deleting-cascade');
-    await chatService.deleteChat(cascadeChat.id);
+    assert.equal(await chatService.deleteChat(cascadeChat.id), true);
+    await assert.rejects(access(path.dirname(path.dirname(cascadeFiles[0]))), { code: 'ENOENT' });
 
     await reportProgress('checking-cascade');
     const cascadeRows = {
@@ -172,6 +221,68 @@ async function run() {
       .select({ id: messages.id })
       .from(messages)
       .where(eq(messages.chatId, 'batch-protected-chat'));
+
+    await reportProgress('deleting-attachments');
+    const attachmentChatId = randomUUID();
+    const attachments = new Map();
+    for (const id of ['attachment-deletable', 'attachment-locked', 'attachment-unselected']) {
+      const url = await attachmentService.saveAttachment(
+        attachmentChatId, randomUUID(), 'file.txt', Buffer.from(id),
+      );
+      const attachment = { url, name: 'file', extension: 'txt', type: 'text/plain', size: id.length };
+      attachments.set(id, attachment);
+      await messageService.createMessage({
+        id, chatId: attachmentChatId, value: id, time: '2026-01-01T00:00:00.000Z',
+        attachment, deletable: id !== 'attachment-locked',
+      });
+    }
+    await messageService.createMessage({
+      id: 'attachment-text', chatId: attachmentChatId, value: 'No attachment',
+      time: '2026-01-01T00:00:00.000Z',
+    });
+    assert.deepEqual(await messageService.deleteBatch([]), []);
+    assert.deepEqual(await messageService.deleteBatch(['missing-message']), []);
+    assert.deepEqual((await messageService.deleteBatch([
+      'attachment-deletable', 'attachment-deletable', 'attachment-locked',
+      'attachment-text', 'missing-message',
+    ])).sort(), ['attachment-deletable', 'attachment-text']);
+    await waitForAttachmentDeletion(attachments.get('attachment-deletable').url);
+    for (const id of ['attachment-locked', 'attachment-unselected']) {
+      assert.equal(await readFile(attachments.get(id).url, 'utf8'), id);
+    }
+    assert.deepEqual(
+      (await messageService.getChatMessages(attachmentChatId, 0, 20)).map(({ id }) => id).sort(),
+      ['attachment-locked', 'attachment-unselected'],
+    );
+
+    assert.equal(await messageService.deleteMessage('attachment-unselected'), true);
+    await waitForAttachmentDeletion(attachments.get('attachment-unselected').url);
+    assert.equal(await messageService.deleteMessage('attachment-unselected'), false);
+    assert.equal(await messageService.deleteMessage('attachment-locked'), false);
+    assert.equal(
+      await readFile(attachments.get('attachment-locked').url, 'utf8'),
+      'attachment-locked',
+    );
+
+    // Missing local files should not prevent deleting a synced message.
+    await messageService.createMessage({
+      id: 'attachment-missing', chatId: attachmentChatId, value: 'Missing local attachment',
+      time: '2026-01-01T00:00:00.000Z', attachment: attachments.get('attachment-deletable'),
+    });
+    assert.deepEqual(await messageService.deleteBatch(['attachment-missing']), ['attachment-missing']);
+
+    // An invalid path must leave other attachments intact and allow message deletion.
+    await messageService.createMessage({
+      id: 'attachment-invalid', chatId: attachmentChatId, value: 'Invalid attachment path',
+      time: '2026-01-01T00:00:00.000Z',
+      attachment: { ...attachments.get('attachment-locked'), url: '.' },
+    });
+    assert.deepEqual(await messageService.deleteBatch(['attachment-invalid']), ['attachment-invalid']);
+    assert.equal((await orm.select().from(messages).where(eq(messages.id, 'attachment-invalid'))).length, 0);
+    assert.equal(
+      await readFile(attachments.get('attachment-locked').url, 'utf8'),
+      'attachment-locked',
+    );
 
     for (const [id, editable] of [['batch-rollback-a', true], ['batch-rollback-b', false]]) {
       await messageService.createMessage({

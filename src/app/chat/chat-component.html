@@ -1,9 +1,11 @@
-@if (attachmentFile(); as file) {
+@if (attachmentPreview(); as preview) {
   <app-file-preview-component
-    [file]="file"
-    [processFileUrl]="chat().processFileUrl.bind(chat())"
-    (submitted)="closePreviewPage(); sendMessage($event.value, $event.options)"
-    (closed)="closePreviewPage()"
+    [file]="preview.file"
+    [filePath]="preview.path ?? ''"
+    [initialCaption]="chat().draftMessage()"
+    (submitted)="closePreview($event.file); sendMessage($event.value, $event.options)"
+    (fileSelected)="openPreviewPage($event)"
+    (canceled)="cancelPreview()"
   ></app-file-preview-component>
 } @else {
   <section class="chat-shell" [class.chat-shell--editing]="editingMessage()">
@@ -28,16 +30,12 @@
 
     <ng-scrollbar
       #chatScrollbar
-      [reachedBottomOffset]="SCROLLBAR_OFFSET"
       [reachedTopOffset]="SCROLLBAR_OFFSET"
-      [droppedBottomOffset]="SCROLLBAR_OFFSET"
       [class.is-scrolling]="isScrolling()"
       (scroll)="onScroll()"
       (scrollend)="onChatScrollEnd()"
-      (droppedBottom)="showScrollButton()"
-      (reachedBottom)="hideScrollButton()"
       (reachedTop)="onTopReached()"
-      (afterUpdate)="!awayFromBottom() && scrollToBottom()"
+      (afterUpdate)="onScrollbarUpdate()"
       (afterInit)="scrollToBottom()"
       appearance="compact"
       class="chat-thread"

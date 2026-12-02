@@ -1,6 +1,6 @@
 import { Agent } from '../classes/Agent';
 import { Message } from '../classes/Message';
-import { Uuid } from '../interfaces/db/Uuid';
+import type { Uuid } from '../../shared/Uuid';
 import { shouldShowDateSeparator, shouldShowMessageTail } from './chat-message-date-separator';
 
 describe('ChatMessageDateSeparator', () => {

@@ -4,7 +4,7 @@ import { Answer } from "./Answer";
 import { Chat } from "./Chat";
 import { Message } from "./Message";
 import { Question } from "./Question";
-import { Uuid } from "../interfaces/db/Uuid";
+import { Uuid } from "../../shared/Uuid";
 import { SyncedEntity } from "./SyncedEntity";
 import { MessageStatus } from "../enums/MessagesStatus";
 import { signal, Signal, type Type } from "@angular/core";

@@ -1,5 +1,5 @@
 import { Chat } from "./Chat";
-import { Uuid } from "../interfaces/db/Uuid";
+import { Uuid } from "../../shared/Uuid";
 import { SyncedEntity } from "./SyncedEntity";
 import { MessageStatus } from "../enums/MessagesStatus";
 import { isSignal, signal, Signal, type Type } from '@angular/core';

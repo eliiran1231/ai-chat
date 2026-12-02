@@ -1,8 +1,10 @@
 import type { MessageSenderRecord } from '../shared/messages/MessageSenderRecord.js';
 import { dbService, type DbService } from './db.service.js';
 import { randomUUID } from 'crypto';
+import * as path from 'node:path';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { messages, type MessageRow } from './drizzle-schema.js';
+import { attachmentService } from './attachment.service.js';
 
 type Uuid = string;
 type AnswerSelectionMode = 'single' | 'multiple';
@@ -35,10 +37,10 @@ export interface MessagePayload {
 }
 
 export enum MessageStatus {
-    Pending,
-    Sent,
-    Read,
-    Failed
+  Pending,
+  Sent,
+  Read,
+  Failed,
 }
 
 export interface CommitMessagePayload {
@@ -72,6 +74,30 @@ function isAttachmentPayload(value: unknown): value is AttachmentPayload {
     typeof value['url'] === 'string' &&
     typeof value['size'] === 'number'
   );
+}
+
+function parseAttachmentColumn(db: DbService, row: Pick<MessageRow, 'id' | 'attachment'>) {
+  const parsedValue = db.parseJsonColumn(row.attachment, 'attachment', row.id);
+  if (parsedValue === undefined) return undefined;
+  if (isAttachmentPayload(parsedValue)) return parsedValue;
+
+  console.warn(`Unexpected attachment payload for message ${row.id}.`, parsedValue);
+  return undefined;
+}
+
+async function deleteMessageAttachment(
+  db: DbService,
+  row: Pick<MessageRow, 'id' | 'chatId' | 'attachment'>,
+): Promise<void> {
+  if (row.attachment === null) return;
+
+  try {
+    const attachment = parseAttachmentColumn(db, row);
+    if (!attachment) return;
+    await attachmentService.cancelAttachment(row.chatId, path.basename(path.dirname(attachment.url)));
+  } catch (error) {
+    console.error(`Failed to delete attachment for message ${row.id}.`, error);
+  }
 }
 
 export class MessageService {
@@ -150,30 +176,31 @@ export class MessageService {
   }
 
   async deleteMessage(messageId: Uuid): Promise<boolean> {
-    const rows = await this.db.orm
+    const [row] = await this.db.orm
       .delete(messages)
       .where(and(eq(messages.id, messageId), eq(messages.deletable, 1)))
-      .returning({ id: messages.id });
-
-    return rows.length > 0;
+      .returning({ id: messages.id, chatId: messages.chatId, attachment: messages.attachment });
+    if (!row) return false;
+    void deleteMessageAttachment(this.db, row);
+    return true;
   }
 
   async deleteBatch(messageIds: Uuid[]): Promise<Uuid[]> {
     if (!messageIds.length) return [];
-
     const rows = await this.db.orm
       .delete(messages)
       .where(and(inArray(messages.id, messageIds), eq(messages.deletable, 1)))
-      .returning({ id: messages.id });
+      .returning({ id: messages.id, chatId: messages.chatId, attachment: messages.attachment });
+
+    for (const row of rows) {
+      void deleteMessageAttachment(this.db, row);
+    }
 
     return rows.map((row) => row.id);
   }
 
   async editBatch(batch: CommitMessagePayload[]): Promise<Uuid[]> {
-    if (
-      !batch.length ||
-      batch.some(message=>!message.editable)
-    ) return [];
+    if (!batch.length || batch.some((message) => !message.editable)) return [];
 
     return this.db.orm.transaction(async (transaction) => {
       const updated: Uuid[] = [];
@@ -200,7 +227,7 @@ export class MessageService {
           })
           .where(and(eq(messages.id, message.id), eq(messages.editable, 1)))
           .returning({ id: messages.id });
-        if (!rows[0]) throw new Error(`Message ${message.id} could not be edited`); 
+        if (!rows[0]) throw new Error(`Message ${message.id} could not be edited`);
         updated.push(rows[0].id);
       }
       return updated;
@@ -220,12 +247,8 @@ export class MessageService {
       status: row.status,
       editable: Boolean(row.editable),
       deletable: Boolean(row.deletable),
-      attachment: this.parseAttachmentColumn(row.attachment, 'attachment', row.id),
-      possibleAnswers: this.parseStringArrayColumn(
-        row.possibleAnswers,
-        'possible_answers',
-        row.id,
-      ),
+      attachment: parseAttachmentColumn(this.db, row),
+      possibleAnswers: this.parseStringArrayColumn(row.possibleAnswers, 'possible_answers', row.id),
       answerSelectionMode: this.parseAnswerSelectionMode(row.answerSelectionMode, row.id),
       validatorSpec: this.db.parseJsonColumn(row.validatorSpec, 'validator_spec', row.id),
       validationErrorMessage: row.validationErrorMessage ?? undefined,
@@ -238,8 +261,10 @@ export class MessageService {
     const sender: unknown = this.db.parseJsonColumn(value, 'sender', rowId);
     if (isJsonObject(sender)) {
       if (sender['type'] === 'client') return { type: 'client' };
-      if (sender['type'] === 'supporter' &&
-          (sender['agentName'] === undefined || typeof sender['agentName'] === 'string')) {
+      if (
+        sender['type'] === 'supporter' &&
+        (sender['agentName'] === undefined || typeof sender['agentName'] === 'string')
+      ) {
         return { type: 'supporter', agentName: sender['agentName'] as string | undefined };
       }
     }
@@ -269,24 +294,6 @@ export class MessageService {
     }
 
     if (Array.isArray(parsedValue) && parsedValue.every((item) => typeof item === 'string')) {
-      return parsedValue;
-    }
-
-    console.warn(`Unexpected ${fieldName} payload for message ${rowId}.`, parsedValue);
-    return undefined;
-  }
-
-  private parseAttachmentColumn(
-    value: string | null,
-    fieldName: string,
-    rowId: Uuid,
-  ): AttachmentPayload | undefined {
-    const parsedValue = this.db.parseJsonColumn(value, fieldName, rowId);
-    if (parsedValue === undefined) {
-      return undefined;
-    }
-
-    if (isAttachmentPayload(parsedValue)) {
       return parsedValue;
     }
 

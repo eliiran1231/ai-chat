@@ -1,4 +1,4 @@
-import { Uuid } from "./Uuid";
+import { Uuid } from "../../../shared/Uuid";
 
 export interface CommitSupporterInput {
     id: Uuid,

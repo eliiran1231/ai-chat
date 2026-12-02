@@ -1,13 +1,17 @@
 import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { MARKED_OPTIONS, provideMarkdown, SANITIZE } from 'ngx-markdown';
+import { NgScrollReachDrop } from 'ngx-scrollbar/reached-event';
 import { Chat } from '../../classes/Chat';
 import { Message } from '../../classes/Message';
 import { DeleteProposal, EditProposal } from '../../classes/Proposals';
 import { Supporter } from '../../classes/Supporter';
-import { Uuid } from '../../interfaces/db/Uuid';
+import type { Uuid } from '../../../shared/Uuid';
 import { createChatManagerStub } from '../../testing/chat-manager.stub';
 import { sanitizeMarkdown } from '../../utils/sanitize-markdown';
+import { ChatInputComponent } from '../chat-input-component/chat-input-component';
+import { FilePreviewComponent } from '../file-preview-component/file-preview-component';
 import { ChatComponent } from './chat-component';
 
 describe('ChatComponent', () => {
@@ -73,6 +77,81 @@ describe('ChatComponent', () => {
     expect(textarea.style.getPropertyValue('--composer-max-rows')).toBe('5');
   });
 
+  it.each([
+    { contentHeight: 300, clientHeight: 500, scrollTop: 0, visible: false },
+    { contentHeight: 900, clientHeight: 600, scrollTop: 300, visible: false },
+    { contentHeight: 900, clientHeight: 600, scrollTop: 260, visible: false },
+    { contentHeight: 900, clientHeight: 600, scrollTop: 100, visible: true },
+  ])('refreshes the scroll button after a size update: %o', async (dimensions) => {
+    await renderChat();
+    const component = fixture.componentInstance;
+    const adapter = component.scrollbar.adapter;
+    vi.spyOn(adapter, 'contentHeight', 'get').mockReturnValue(dimensions.contentHeight);
+    vi.spyOn(adapter, 'clientHeight', 'get').mockReturnValue(dimensions.clientHeight);
+    vi.spyOn(adapter, 'scrollTop', 'get').mockReturnValue(dimensions.scrollTop);
+    const scrollToBottom = vi.spyOn(component, 'scrollToBottom');
+    component.awayFromBottom.set(true);
+
+    component.scrollbar.adapter.afterUpdate.emit();
+    fixture.detectChanges();
+
+    expect(!!fixture.nativeElement.querySelector('.scroll-bottom-button')).toBe(dimensions.visible);
+    expect(scrollToBottom).not.toHaveBeenCalled();
+  });
+
+  it('keeps following the bottom on size updates when already following it', async () => {
+    await renderChat();
+    const component = fixture.componentInstance;
+    const scrollToBottom = vi.spyOn(component, 'scrollToBottom').mockResolvedValue();
+    component.awayFromBottom.set(false);
+
+    component.scrollbar.adapter.afterUpdate.emit();
+
+    expect(scrollToBottom).toHaveBeenCalledOnce();
+    expect(component.awayFromBottom()).toBe(false);
+  });
+
+  it('does not show the button when deletion hides the bottom observer targets', async () => {
+    const chat = await renderChat([createMessage('deleted', 'Delete me', new Date())]);
+    const component = fixture.componentInstance;
+    const adapter = component.scrollbar.adapter;
+    const reachDrop = fixture.debugElement.query(By.directive(NgScrollReachDrop))
+      .injector.get(NgScrollReachDrop);
+    vi.spyOn(adapter, 'contentHeight', 'get').mockReturnValue(300);
+    vi.spyOn(adapter, 'clientHeight', 'get').mockReturnValue(500);
+    vi.spyOn(adapter, 'scrollTop', 'get').mockReturnValue(0);
+    component.awayFromBottom.set(true);
+
+    chat.messages.set([]);
+    fixture.detectChanges();
+    adapter.afterUpdate.emit();
+    // IntersectionObserver can report a dropped target after the resize callback
+    // because ngx-scrollbar hides bottom targets when content stops overflowing.
+    reachDrop.droppedBottom.emit();
+    fixture.detectChanges();
+
+    expect(component.awayFromBottom()).toBe(false);
+    expect(fixture.nativeElement.querySelector('.scroll-bottom-button')).toBeNull();
+  });
+
+  it('updates the button from the actual distance while scrolling', async () => {
+    await renderChat();
+    const component = fixture.componentInstance;
+    const adapter = component.scrollbar.adapter;
+    vi.spyOn(adapter, 'contentHeight', 'get').mockReturnValue(900);
+    vi.spyOn(adapter, 'clientHeight', 'get').mockReturnValue(500);
+    const scrollTop = vi.spyOn(adapter, 'scrollTop', 'get').mockReturnValue(100);
+
+    adapter.viewportElement.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.scroll-bottom-button')).not.toBeNull();
+
+    scrollTop.mockReturnValue(400);
+    adapter.viewportElement.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.scroll-bottom-button')).toBeNull();
+  });
+
   it('sends the message on Enter', async () => {
     const chat = await renderChat('Hello from Enter');
     const textarea = fixture.nativeElement.querySelector('#message-input') as HTMLTextAreaElement;
@@ -89,6 +168,110 @@ describe('ChatComponent', () => {
     expect(chat.messages()).toHaveLength(1);
     expect(chat.messages()[0].value()).toBe('Hello from Enter');
     expect(chat.draftMessage()).toBe('');
+  });
+
+  it('cancels the saved attachment when the preview is closed', async () => {
+    const chat = await renderChat();
+    const savedPath = 'attachments/test-chat/saved-file';
+    vi.spyOn(chat, 'onFileSelected').mockResolvedValue(savedPath);
+    const cancelFile = vi.spyOn(chat, 'onFileCanceled').mockResolvedValue(undefined);
+    await fixture.componentInstance.openPreviewPage(
+      new File(['hello'], 'hello.txt', { type: 'text/plain' }),
+    );
+    fixture.detectChanges();
+
+    const closeButton = fixture.nativeElement.querySelector('.close-button') as HTMLButtonElement;
+    closeButton.click();
+    fixture.detectChanges();
+
+    expect(cancelFile).toHaveBeenCalledExactlyOnceWith(savedPath);
+    expect(fixture.nativeElement.querySelector('app-file-preview-component')).toBeNull();
+  });
+
+  it('can send a replacement while the previous attachment is still being canceled', async () => {
+    const chat = await renderChat();
+    const file = new File(['hello'], 'hello.txt', { type: 'text/plain' });
+    const replacement = new File(['replacement'], 'replacement.txt', { type: 'text/plain' });
+    const savedPath = 'attachments/test-chat/first-file';
+    const replacementPath = 'attachments/test-chat/replacement';
+    let finishCanceling!: () => void;
+    const cancellation = new Promise<void>((resolve) => {
+      finishCanceling = resolve;
+    });
+    let finishSaving!: (path: string) => void;
+    const replacementSave = new Promise<string>((resolve) => {
+      finishSaving = resolve;
+    });
+    const saveFile = vi
+      .spyOn(chat, 'onFileSelected')
+      .mockResolvedValueOnce(savedPath)
+      .mockReturnValueOnce(replacementSave);
+    const cancelFile = vi.spyOn(chat, 'onFileCanceled').mockReturnValue(cancellation);
+    await fixture.componentInstance.openPreviewPage(file);
+    fixture.detectChanges();
+
+    const preview = fixture.debugElement.query(By.directive(FilePreviewComponent));
+    const composer: ChatInputComponent = preview.query(
+      By.directive(ChatInputComponent),
+    ).componentInstance;
+    composer.fileSubmit.emit(replacement);
+    fixture.detectChanges();
+
+    const sendButton = preview.nativeElement.querySelector('.send-button') as HTMLButtonElement;
+    expect(cancelFile).toHaveBeenCalledExactlyOnceWith(savedPath);
+    expect(saveFile).toHaveBeenNthCalledWith(2, replacement);
+    expect(sendButton.disabled).toBe(true);
+
+    finishSaving(replacementPath);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(sendButton.disabled).toBe(false);
+    });
+    expect(preview.nativeElement.querySelector('.file-name')?.textContent).toBe('replacement');
+    finishCanceling();
+  });
+
+  it('cancels a pending attachment without reopening the preview when the save finishes', async () => {
+    const chat = await renderChat();
+    let finishSaving!: (path: string) => void;
+    const save = new Promise<string>((resolve) => {
+      finishSaving = resolve;
+    });
+    const saveFile = vi.spyOn(chat, 'onFileSelected').mockReturnValue(save);
+    const cancelFile = vi.spyOn(chat, 'onFileCanceled').mockResolvedValue(undefined);
+    const file = new File(['hello'], 'hello.txt', { type: 'text/plain' });
+    const opening = fixture.componentInstance.openPreviewPage(file);
+    await vi.waitFor(() => expect(saveFile).toHaveBeenCalledExactlyOnceWith(file));
+    fixture.detectChanges();
+
+    const closeButton = fixture.nativeElement.querySelector('.close-button') as HTMLButtonElement;
+    closeButton.click();
+    expect(cancelFile).toHaveBeenCalledExactlyOnceWith(undefined);
+    const savedPath = 'attachments/test-chat/saved-file';
+    finishSaving(savedPath);
+    await opening;
+    expect(cancelFile).toHaveBeenCalledTimes(2);
+    expect(cancelFile).toHaveBeenLastCalledWith(savedPath);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('app-file-preview-component')).toBeNull();
+  });
+
+  it('keeps sending disabled if saving the file fails', async () => {
+    const chat = await renderChat();
+    const error = new Error('Save failed');
+    vi.spyOn(chat, 'onFileSelected').mockRejectedValue(error);
+    const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await fixture.componentInstance.openPreviewPage(new File(['hello'], 'hello.txt'));
+      fixture.detectChanges();
+
+      const sendButton = fixture.nativeElement.querySelector('.send-button') as HTMLButtonElement;
+      expect(sendButton.disabled).toBe(true);
+      expect(logError).toHaveBeenCalledWith(error);
+    } finally {
+      logError.mockRestore();
+    }
   });
 
   it('renders AI messages as markdown', async () => {
