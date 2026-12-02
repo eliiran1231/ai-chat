@@ -227,6 +227,7 @@ export class ChatComponent {
     const selection = this.selectedMessages();
     const messages = [...selection.messages()];
     if (messages.length === 1) {
+      selection.clearMessages();
       const [message] = messages;
       if (
         await message.delete({

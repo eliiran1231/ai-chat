@@ -7,6 +7,7 @@ import { Chat } from '../../classes/Chat';
 import { Message } from '../../classes/Message';
 import { DeleteProposal, EditProposal } from '../../classes/Proposals';
 import { Supporter } from '../../classes/Supporter';
+import { MessageStatus } from '../../enums/MessagesStatus';
 import type { Uuid } from '../../../shared/Uuid';
 import { createChatManagerStub } from '../../testing/chat-manager.stub';
 import { sanitizeMarkdown } from '../../utils/sanitize-markdown';
@@ -132,6 +133,44 @@ describe('ChatComponent', () => {
 
     expect(component.awayFromBottom()).toBe(false);
     expect(fixture.nativeElement.querySelector('.scroll-bottom-button')).toBeNull();
+  });
+
+  it('submits all selected attachment messages in a single delete proposal', async () => {
+    const messages = ['first', 'second'].map(
+      (name) =>
+        new Message('', {
+          from: { type: 'client' },
+          status: MessageStatus.Sent,
+          attachment: {
+            name,
+            extension: 'txt',
+            type: 'text/plain',
+            url: `attachments/${name}.txt`,
+            size: 5,
+          },
+        }),
+    );
+    const chat = await renderChat(messages);
+    const requestDelete = vi
+      .spyOn(chat['manager'], 'requestMessagesDelete')
+      .mockResolvedValue(MessageStatus.Sent);
+    const component = fixture.componentInstance;
+    for (const message of messages) {
+      component.openMessageOptions(message);
+    }
+    fixture.detectChanges();
+
+    const deleteButton = fixture.nativeElement.querySelector(
+      '.message-options-mode .icon-button--danger',
+    ) as HTMLButtonElement;
+    deleteButton.click();
+    await fixture.whenStable();
+
+    expect(requestDelete).toHaveBeenCalledExactlyOnceWith(
+      new DeleteProposal(new Set(messages)),
+      chat.user.negotiator,
+    );
+    expect(component.selectedMessages().messages().size).toBe(0);
   });
 
   it('updates the button from the actual distance while scrolling', async () => {
