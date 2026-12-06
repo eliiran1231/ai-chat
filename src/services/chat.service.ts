@@ -8,6 +8,7 @@ import { AiAgent } from '../agents/AiAgent/AiAgent';
 import { Uuid } from '../../shared/Uuid';
 import { AppNotificationService } from './app-notification.service';
 import { Subscription } from 'rxjs';
+import { MockAgent } from '../agents/MockAgent/MockAgent';
 
 @Injectable({
   providedIn: 'root'
@@ -141,7 +142,7 @@ export class ChatService {
   }
 
   async createChat(
-    initialAgent: Agent = new AiAgent(this.injector),
+    initialAgent: Agent = new MockAgent(this.injector),
     provider: ChatProvider = this.defaultProvider
   ): Promise<Chat> {
     if (this.isCreatingChat()) {

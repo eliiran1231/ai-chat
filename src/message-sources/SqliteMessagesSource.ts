@@ -7,6 +7,7 @@ import { Question, QuestionOptions } from '../classes/Question';
 import { AgentsService } from '../services/agents.service';
 import { DbService } from '../services/db.service';
 import { MessageRecord } from '../interfaces/db/MessageRecord';
+import { Unsent } from '../app/types/Unsent';
 
 export class SqliteMessagesSource extends MessageSource {
   constructor(
@@ -57,7 +58,7 @@ export class SqliteMessagesSource extends MessageSource {
     const question = new Question(record.value, questionOptions);
 
     if (!validatorSpec && record.validationErrorMessage) {
-      question.validationErrorMessage = new Message(record.validationErrorMessage);
+      question.validationErrorMessage = new Message(record.validationErrorMessage) as Unsent<Message>;
     }
 
     return question;

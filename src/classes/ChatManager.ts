@@ -16,6 +16,7 @@ import type {
 } from '../interfaces/OperationsNegotiator';
 import { AcceptedEditCandidate, DeleteProposal, EditProposal } from './Proposals';
 import { Unsent } from '../app/types/Unsent';
+import { ReadonlySignals } from '../app/types/ReadonlySignals';
 
 export class ChatManager {
   protected chat!: Chat;
@@ -60,14 +61,14 @@ export class ChatManager {
     return status;
   }
 
-  isAllowedToSendMessages(message: Message): boolean | Promise<boolean> {
+  isAllowedToSendMessages(message: ReadonlySignals<Message>): boolean | Promise<boolean> {
     return true;
   }
 
   requestMessageSend(message: Message) {
     return this.request(
       (message) => this.isAllowedToSendMessages(message),
-      (message) => this.onMessageSendRequested(message),
+      (message) => this.onMessageSendRequested(message as Unsent<Message>),
       message,
     );
   }

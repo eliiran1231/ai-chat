@@ -1,3 +1,4 @@
+import { Unsent } from "../app/types/Unsent";
 import { ValidatorSpec } from "../interfaces/validation/ValidatorSpec";
 import { syncedSignal, SyncedSignal } from "../signals/syncedSignal";
 import { Answer } from "./Answer";
@@ -29,7 +30,7 @@ export type AnswerSelectionMode = 'single' | 'multiple';
 export class Question extends Message {
     public possibleAnswers: SyncedSignal<Answer[]> = syncedSignal([]);
     public validatorSpec: SyncedSignal<ValidatorSpec | undefined> = syncedSignal(undefined);
-    public validationErrorMessage: Message  = new Message("Invalid answer. Please try again.");
+    public validationErrorMessage: Unsent<Message>  = new Message("Invalid answer. Please try again.") as Unsent<Message>;
     public answerSelectionMode: SyncedSignal<AnswerSelectionMode> = syncedSignal('single');
 
     constructor(value: string, options?: QuestionOptions) {

@@ -123,6 +123,18 @@ export class Message extends SyncedEntity {
         return new (this.constructor as typeof Message)(this.value(), options);
     }
 
+    static from(message: Message) {
+        const options: any = { ...message };
+        for (const key of Object.keys(options)) {
+            if (isSignal(options[key])) {
+                options[key] = options[key]();
+            }
+        }
+        delete options.id
+        console.log(options)
+        return new (message.constructor as typeof Message)(message.value(), options);
+    }
+
     private parseOperationsOptions(options?: OperationOptions){
         if(!options) options = {};
         options.negotiator ??= this._chat?.supporter.negotiator || defaultNegotiator;

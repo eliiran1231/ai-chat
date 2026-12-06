@@ -15,7 +15,7 @@ const isUUID = (attachmentID: string) =>
 export class SqliteManager extends ChatManager {
   dbService: DbService;
   attachmentService: AttachmentService;
-  pendingMessagePersists = new WeakMap<Unsent<Message>, Promise<void>>();
+  pendingMessagePersists = new WeakMap<Message, Promise<void>>();
   lastAttachmentId: string | undefined;
 
   constructor(injector: Injector, sqliteProvider: SqliteProvider) {

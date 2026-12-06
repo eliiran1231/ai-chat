@@ -77,7 +77,10 @@ export class Agent {
     }
 
     onInvalidAnswer(answer: Answer, lastQuestion: Question) {
-        this.supporter.sendMessage(lastQuestion.validationErrorMessage);
+        const validationMessage = Answer.from(lastQuestion.validationErrorMessage);
+        validationMessage.time.set(new Date());
+        validationMessage.editedAt.set(undefined);
+        this.supporter.sendMessage(validationMessage);
         throw new Error("validation didnt pass");
     }
 
@@ -106,7 +109,7 @@ export class Agent {
         }
         responseToEdit?.edit(joinedAnswer.value(), {
             negotiator: this.chat.user.negotiator
-        }); 
+        });
     }
 
     /** Called once after a batch completes, with only successfully deleted messages. */
