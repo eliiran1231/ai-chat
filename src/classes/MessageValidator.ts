@@ -1,4 +1,5 @@
 import { AndValidatorSpec } from "../interfaces/validation/AndValidatorSpec";
+import { HasAttachmentValidatorSpec } from "../interfaces/validation/HasAttachmentValidatorSpec";
 import { LengthValidatorSpec } from "../interfaces/validation/LengthValidatorSpec";
 import { OneOfValidatorSpec } from "../interfaces/validation/OneOfValidatorSpec";
 import { OrValidatorSpec } from "../interfaces/validation/OrValidatorSpec";
@@ -66,6 +67,7 @@ const isValidatorSpecByType: Record<ValidatorType, (record: UnknownRecord) => bo
     const allowedValues = record['values'];
     return Array.isArray(allowedValues) && allowedValues.every((item) => typeof item === 'string');
   },
+  hasAttachment: (record) => record['value'] === undefined || typeof record['value'] === 'boolean',
   and: isValidLogicalRules,
   or: isValidLogicalRules,
 };
@@ -86,16 +88,24 @@ const evaluateValidatorByType = {
   oneOf: (inputValue: string, specValue: OneOfValidatorSpec): ValidationResult => ({
     isValid: specValue.values.includes(inputValue),
   }),
-  and: (inputValue: string, specValue: AndValidatorSpec): ValidationResult => ({
-    isValid: specValue.rules.every((rule) => evaluateValidator(inputValue, rule).isValid),
+  hasAttachment: (
+    _inputValue: string,
+    specValue: HasAttachmentValidatorSpec,
+    hasAttachment: boolean,
+  ): ValidationResult => ({
+    isValid: specValue.value === undefined || specValue.value === hasAttachment,
   }),
-  or: (inputValue: string, specValue: OrValidatorSpec): ValidationResult => ({
-    isValid: specValue.rules.some((rule) => evaluateValidator(inputValue, rule).isValid),
+  and: (inputValue: string, specValue: AndValidatorSpec, hasAttachment: boolean): ValidationResult => ({
+    isValid: specValue.rules.every((rule) => evaluateValidator(inputValue, rule, hasAttachment).isValid),
+  }),
+  or: (inputValue: string, specValue: OrValidatorSpec, hasAttachment: boolean): ValidationResult => ({
+    isValid: specValue.rules.some((rule) => evaluateValidator(inputValue, rule, hasAttachment).isValid),
   }),
 } satisfies {
   [K in ValidatorSpec['type']]: (
     inputValue: string,
-    specValue: Extract<ValidatorSpec, { type: K }>
+    specValue: Extract<ValidatorSpec, { type: K }>,
+    hasAttachment: boolean,
   ) => ValidationResult;
 };
 
@@ -138,19 +148,28 @@ export function coerceValidatorSpec(value: unknown): ValidatorSpec | undefined {
   return undefined;
 }
 
-export function evaluateValidator(value: string, validatorSpec?: ValidatorSpec): ValidationResult {
+export function evaluateValidator(
+  value: string,
+  validatorSpec?: ValidatorSpec,
+  hasAttachment = false,
+): ValidationResult {
   if (!validatorSpec) {
     return { isValid: true };
   }
 
   const evaluator = evaluateValidatorByType[validatorSpec.type] as (
     inputValue: string,
-    specValue: typeof validatorSpec
+    specValue: typeof validatorSpec,
+    hasAttachment: boolean,
   ) => ValidationResult;
 
-  return evaluator(value, validatorSpec);
+  return evaluator(value, validatorSpec, hasAttachment);
 }
 
-export function validateValue(value: string, validatorSpec?: ValidatorSpec): boolean {
-  return evaluateValidator(value, validatorSpec).isValid;
+export function validateValue(
+  value: string,
+  validatorSpec?: ValidatorSpec,
+  hasAttachment = false,
+): boolean {
+  return evaluateValidator(value, validatorSpec, hasAttachment).isValid;
 }

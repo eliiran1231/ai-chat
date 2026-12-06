@@ -66,16 +66,18 @@ export class Question extends Message {
     }
     
     isAnswerValid(answer: Answer) {
+        const validatorSpec = this.validatorSpec();
+        const hasAttachment = answer.attachment() !== undefined;
         if (this.answerSelectionMode() === 'multiple') {
             const answerValues = answer.value()
                 .split(',')
                 .map(value => value.trim())
                 .filter(Boolean);
             return !!answerValues.length &&
-                answerValues.every(value => validateValue(value, this.validatorSpec?.()));
+                answerValues.every(value => validateValue(value, validatorSpec, hasAttachment));
         }
 
-        return validateValue(answer.value(), this.validatorSpec?.());
+        return validateValue(answer.value(), validatorSpec, hasAttachment);
     }
 
     override clone(): Question {
