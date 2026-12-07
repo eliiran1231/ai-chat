@@ -1,5 +1,6 @@
-import { Signal, WritableSignal } from "@angular/core";
+import { WritableSignal } from '@angular/core';
+import { Uuid } from '../../../shared/Uuid';
 
 export type Unsent<T> = T & {
-  id: WritableSignal<string>
+  id: WritableSignal<Uuid>;
 };
