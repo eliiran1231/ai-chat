@@ -1,3 +1,4 @@
+import { LoggerService } from './logger.service';
 import { Injectable, inject } from '@angular/core';
 import DOMPurify from 'dompurify';
 
@@ -11,6 +12,7 @@ import { LanguageService } from './language.service';
   providedIn: 'root',
 })
 export class AppNotificationService {
+  private readonly logger = inject(LoggerService);
   private notificationSettingsService = inject(NotificationSettingsService);
   private electronService = inject(ElectronService);
   private languageService = inject(LanguageService);
@@ -113,7 +115,7 @@ export class AppNotificationService {
     try {
       return await this.electronService.invoke<boolean>('system:shouldShowNotifications');
     } catch (error) {
-      console.warn('Unable to determine the window state for notifications.', error);
+      this.logger.error('Could not determine the notification window state.', error);
       return document.visibilityState !== 'visible';
     }
   }

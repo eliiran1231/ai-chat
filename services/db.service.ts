@@ -9,8 +9,8 @@ import { PowerSyncConnector } from './powersync.connector.js';
 import type { AuthenticationService } from '../interfaces/auth/AuthenticationService.js';
 import { authenticationService } from './server-authentication.service.js';
 import type { BlockedUpload, SyncState } from '../shared/sync/SyncState.js';
-
-type Uuid = string;
+import type { LogAttributes } from '../shared/logging/log-entry.js';
+import { loggerService } from './logger.service.js';
 
 export interface InitialSyncOptions {
   timeoutMs?: number;
@@ -30,18 +30,32 @@ export class DbService {
   async initialize(): Promise<void> {
     if (this.database) return;
 
+    try {
+      await this.openDatabase();
+      loggerService.info('Database initialized.');
+    } catch (error) {
+      loggerService.error('Database initialization failed.', error);
+      throw error;
+    }
+  }
+
+  private async openDatabase(): Promise<void> {
     this.database = new PowerSyncDatabase({
       schema: AppSchema,
       database: {
         dbFilename: path.join(app.getPath('userData'), 'ai-chat-powersync.sqlite'),
-        openWorker: (_filename, options) =>
-          new Worker(new URL('./powersync.worker.js', import.meta.url), options),
+        openWorker: (_filename, options) => {
+          const worker = new Worker(new URL('./powersync.worker.js', import.meta.url), options);
+          worker.on('error', (error) => loggerService.error('PowerSync database worker failed.', error));
+          return worker;
+        },
       },
     });
     this.drizzleDatabase = wrapPowerSyncWithDrizzle(this.database, { schema: drizzleSchema });
     this.unregisterStatusListener = this.database.registerListener({
       statusChanged: (status) => this.updateFromPowerSyncStatus(status),
     });
+    await this.database.waitForReady();
 
     if (this.authentication.hasSession()) {
       this.startSync();
@@ -57,6 +71,9 @@ export class DbService {
     this.syncStarted = true;
     this.setSyncState({ kind: 'connecting', connected: false });
     const connector = new PowerSyncConnector(this.authentication, (upload) => {
+      if (Boolean(this.blockedUpload) !== Boolean(upload)) {
+        loggerService.info('PowerSync upload blocked state changed.', { blocked: Boolean(upload) });
+      }
       this.blockedUpload = upload;
       if (upload) {
         this.setSyncState({ kind: 'blocked', connected: database.currentStatus.connected, blockedUpload: upload });
@@ -72,7 +89,7 @@ export class DbService {
         connected: false,
         error: message,
       });
-      console.error('PowerSync connection failed; continuing with local data.', error);
+      loggerService.error('PowerSync connection failed. Continuing with local data.', error);
     });
   }
 
@@ -93,7 +110,7 @@ export class DbService {
           connected: false,
         });
       }
-      console.warn('PowerSync first sync was not available; starting in offline mode.');
+      loggerService.warn('PowerSync initial sync unavailable. Starting offline.');
       return false;
     } finally {
       clearTimeout(timeout);
@@ -114,6 +131,7 @@ export class DbService {
     if (!this.database) return;
     await this.database.disconnectAndClear();
     this.syncStarted = false;
+    if (this.blockedUpload) loggerService.info('PowerSync upload blocked state changed.', { blocked: false });
     this.blockedUpload = undefined;
     this.setSyncState({ kind: 'local-only', connected: false });
   }
@@ -128,12 +146,12 @@ export class DbService {
     this.syncStarted = false;
   }
 
-  public parseJsonColumn(value: string | null, fieldName: string, rowId: Uuid) {
+  public parseJsonColumn(value: string | null, field: NonNullable<LogAttributes['field']>) {
     if (!value) return undefined;
     try {
       return JSON.parse(value);
     } catch (error) {
-      console.warn(`Failed to parse ${fieldName} for row ${rowId}.`, error);
+      loggerService.error('Invalid persisted database field.', error, { field });
       return undefined;
     }
   }
@@ -184,6 +202,11 @@ export class DbService {
   }
 
   private setSyncState(state: SyncState): void {
+    if (state.kind !== this.syncState.kind || state.connected !== this.syncState.connected) {
+      const context = { previousState: this.syncState.kind, state: state.kind, connected: state.connected };
+      if (state.kind === 'error') loggerService.warn('PowerSync state changed.', context);
+      else loggerService.info('PowerSync state changed.', context);
+    }
     this.syncState = state;
     for (const listener of this.syncStateListeners) listener(state);
   }

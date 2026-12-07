@@ -1,6 +1,7 @@
 import { app } from 'electron';
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import { loggerService } from './logger.service.js';
 
 export interface GeneralSettings {
   startAtLogin: boolean;
@@ -75,7 +76,7 @@ export class AppSettingsService {
       const code = isRecord(error) ? error['code'] : undefined;
 
       if (code !== 'ENOENT') {
-        console.warn('Failed to load app settings. Using defaults.', error);
+        loggerService.error('Failed to load app settings. Using defaults.', error, { operation: 'load' });
       }
 
       this.generalSettings = { ...DEFAULT_GENERAL_SETTINGS };
@@ -89,9 +90,14 @@ export class AppSettingsService {
 
   private queueUpdate(update: () => void): Promise<GeneralSettings> {
     const result = this.pendingWrite.then(async () => {
-      update();
-      await this.save();
-      return this.getGeneralSettings();
+      try {
+        update();
+        await this.save();
+        return this.getGeneralSettings();
+      } catch (error) {
+        loggerService.error('Failed to persist app settings.', error, { operation: 'write' });
+        throw error;
+      }
     });
 
     this.pendingWrite = result.then(

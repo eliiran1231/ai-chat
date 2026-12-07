@@ -14,6 +14,7 @@ import { sanitizeMarkdown } from '../../utils/sanitize-markdown';
 import { ChatInputComponent } from '../chat-input-component/chat-input-component';
 import { FilePreviewComponent } from '../file-preview-component/file-preview-component';
 import { ChatComponent } from './chat-component';
+import { LoggerService } from '../../services/logger.service';
 
 describe('ChatComponent', () => {
   let fixture: ComponentFixture<ChatComponent>;
@@ -300,14 +301,14 @@ describe('ChatComponent', () => {
     const chat = await renderChat();
     const error = new Error('Save failed');
     vi.spyOn(chat, 'onFileSelected').mockRejectedValue(error);
-    const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const logError = vi.spyOn(TestBed.inject(LoggerService), 'error').mockImplementation(() => {});
     try {
       await fixture.componentInstance.openPreviewPage(new File(['hello'], 'hello.txt'));
       fixture.detectChanges();
 
       const sendButton = fixture.nativeElement.querySelector('.send-button') as HTMLButtonElement;
       expect(sendButton.disabled).toBe(true);
-      expect(logError).toHaveBeenCalledWith(error);
+      expect(logError).toHaveBeenCalledWith('Attachment operation failed.', error, { operation: 'save' });
     } finally {
       logError.mockRestore();
     }

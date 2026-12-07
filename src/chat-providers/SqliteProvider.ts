@@ -18,6 +18,7 @@ import { PowerSyncAuthenticationService } from '../authenticators/powersync.auth
 import { PowerSyncConnectComponent } from '../app/powersync-connect-component/powersync-connect-component';
 import { SqliteMessagesSource } from '../message-sources/SqliteMessagesSource';
 import type { CommitMessageInput } from '../interfaces/db/CommitMessageInput';
+import { LoggerService } from '../services/logger.service';
 
 @Injectable({
   providedIn: 'root',
@@ -33,6 +34,7 @@ export class SqliteProvider implements ChatProvider {
   private dbService = inject(DbService);
   private agentsService = inject(AgentsService);
   private injector: Injector = inject(Injector);
+  private readonly logger = inject(LoggerService);
   authentication: AuthenticationProvider = inject(PowerSyncAuthenticationService);
 
   async addMessage(chatId: Uuid, message: Message): Promise<void> {
@@ -182,7 +184,7 @@ export class SqliteProvider implements ChatProvider {
       const { index, chat, error } = await Promise.race(pending.values());
       pending.delete(index);
       if (chat) yield chat;
-      else console.error(error);
+      else this.logger.error('Failed to load chats.', error, { operation: 'load' });
     }
   }
 
@@ -229,6 +231,7 @@ export class SqliteProvider implements ChatProvider {
       supporterRecord.name,
       supporterRecord.expects,
       context,
+      this.logger,
     );
     const manager = new SqliteManager(this.injector, this);
     const chat = new Chat(record.id, record.name, supporter, manager, {
@@ -248,16 +251,22 @@ export class SqliteProvider implements ChatProvider {
         this.dbService,
         this.commitMessageChanges.bind(this),
         this.agentsService,
+        this.logger,
       ),
     );
     await chat.loader.loadNextChunk();
     supporter.setSaveChangesHandler(this.commitSupporterChanges.bind(this));
-    supporter.onAgentSwitch.subscribe((agent) =>
-      this.dbService.updateSupporterAgent({
-        chatId: chat.id(),
-        agentName: agent.name,
-      }),
-    );
+    supporter.onAgentSwitch.subscribe(async (agent) => {
+      try {
+        await this.dbService.updateSupporterAgent({
+          chatId: chat.id(),
+          agentName: agent.name,
+        });
+      } catch (error) {
+        this.logger.error('Agent handoff failed.', error, { agent: agent.loggingName });
+        throw error;
+      }
+    });
     await supporter.setAgent(initialAgent, isNewChat);
     return chat;
   }

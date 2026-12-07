@@ -7,6 +7,7 @@ import { Question } from "../../classes/Question";
 import { Supporter } from "../../classes/Supporter";
 import { MockAgent } from "../MockAgent/MockAgent";
 import { mockFlowMachine } from "./mockFlow.machine";
+import type { LogAttributes } from "../../../shared/logging/log-entry";
 
 
 export class FlowAgent extends Agent {
@@ -54,8 +55,8 @@ export class FlowAgent extends Agent {
         this.actor.start();
     }
 
-    override async respond(): Promise<void> {
-        super.respond();
+    override async respond(context?: LogAttributes): Promise<void> {
+        super.respond(context);
         if (!this.lastMessage) return;
 
         this.actor.send({

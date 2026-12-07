@@ -12,6 +12,7 @@ vi.mock('../../services/file-explorer.service.js', () =>
 
 import { AttachmentService } from '../../services/attachment.service.ts';
 import { fileExplorerService } from '../../services/file-explorer.service.ts';
+import { loggerService } from '../../services/logger.service.js';
 
 describe('attachment files', () => {
   let root: string;
@@ -181,10 +182,11 @@ describe('attachment files', () => {
     const cleanupError = new Error('Cleanup failed');
     vi.spyOn(fileExplorerService, 'writeFile').mockRejectedValue(writeError);
     vi.spyOn(fileExplorerService, 'deleteDirectory').mockRejectedValue(cleanupError);
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const log = vi.spyOn(loggerService, 'error').mockImplementation(() => {});
 
     await expect(service.saveAttachment(chatId, attachmentID, 'file.txt', new Uint8Array([1])))
       .rejects.toBe(writeError);
-    expect(log).toHaveBeenCalledExactlyOnceWith(cleanupError);
+    expect(log).toHaveBeenNthCalledWith(1, 'Attachment save failed.', writeError, { operation: 'write' });
+    expect(log).toHaveBeenNthCalledWith(2, 'Attachment cleanup failed.', cleanupError, { operation: 'delete' });
   });
 });

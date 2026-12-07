@@ -80,22 +80,23 @@ export class MockAgent extends Agent {
     }
   }
 
-  override async respond(): Promise<void> {
-    super.respond();
+  override async respond(context?: LogAttributes): Promise<void> {
+    super.respond(context);
     if (!this.lastQuestion) return;
     if (this.lastMessage instanceof Question) {
-      this.supporter.sendMessage('a supporter will get back to you on that');
+      await this.supporter.sendMessage('a supporter will get back to you on that');
       return;
     }
 
     if (this.lastQuestion.tag() == 'contactPreference') {
-      this.supporter.sendMessage(
+      await this.supporter.sendMessage(
         'thanks, your request has been submitted and a supporter will review it soon',
       );
       return;
     }
 
     const createNextQuestion = this.nextQuestionByTag[this.lastQuestion.tag()];
-    if (createNextQuestion) this.supporter.ask(createNextQuestion());
+    if (createNextQuestion) await this.supporter.ask(createNextQuestion());
   }
 }
+import type { LogAttributes } from "../../../shared/logging/log-entry";

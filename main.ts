@@ -15,7 +15,9 @@ import { authenticationService } from './services/server-authentication.service.
 import { registerSyncHandlers } from './ipc/sync.handler.js';
 import { registerLanguageHandlers } from './ipc/language.handler.js';
 import { registerAttachmentHandlers } from './ipc/attachment.handler.js';
+import { registerLoggerHandlers } from './ipc/logger.handler.js';
 import { rendererEntryUrl, setTrustedIpcSender, withIpcErrorHandling } from './ipc/ipc-handler.js';
+import { loggerService } from './services/logger.service.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -27,7 +29,9 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
 function showMainWindow(): void {
   if (!mainWindow || mainWindow.isDestroyed()) {
-    createWindow();
+    void createWindow().catch((error) => {
+      loggerService.error('Main window failed to open.', error);
+    });
     return;
   }
 
@@ -118,7 +122,7 @@ function isExternalUrl(url: string): boolean {
   return /^https?:\/\//i.test(url);
 }
 
-function createWindow(): void {
+async function createWindow(): Promise<void> {
   const win = new BrowserWindow({
     width: 360,
     height: 680,
@@ -129,6 +133,11 @@ function createWindow(): void {
   });
   mainWindow = win;
   setTrustedIpcSender(win.webContents);
+  win.webContents.on('render-process-gone', (_event, details) => {
+    if (!isQuitting && details.reason !== 'clean-exit') {
+      loggerService.error('Main window renderer exited unexpectedly.');
+    }
+  });
 
   win.once('ready-to-show', () => {
     win.focus();
@@ -167,10 +176,26 @@ function createWindow(): void {
     }
   });
 
-  win.loadURL(rendererEntryUrl);
+  try {
+    await win.loadURL(rendererEntryUrl);
+    loggerService.info('Main window created.');
+  } catch (error) {
+    if (!win.isDestroyed()) win.destroy();
+    throw error;
+  }
 }
 
 function bootstrap(): void {
+  const monitoringReady = loggerService.initialize({
+    userData: app.getPath('userData'),
+    version: app.getVersion(),
+    environment: app.isPackaged ? 'production' : 'development',
+    configPath: app.isPackaged
+      ? path.join(process.resourcesPath, 'monitoring', 'values.json')
+      : path.join(__dirname, 'shared', 'environments', 'dev', 'values.json'),
+  });
+  let quitFinished = false;
+
   app.on('second-instance', () => {
     // Only reveal an existing window. While the first instance is still starting up it has no
     // window yet, and creating one here would race with the window it is about to open itself.
@@ -179,10 +204,15 @@ function bootstrap(): void {
     }
   });
 
-  app.whenReady().then(async () => {
+  const startup = app.whenReady().then(async () => {
+    await monitoringReady;
+    if (isQuitting) return;
+    loggerService.info('Application started.');
     authenticationService.initialize();
     await dbService.initialize();
+    if (isQuitting) return;
     await appSettingsService.initialize();
+    if (isQuitting) return;
     registerChatHandlers();
     registerMessageHandlers();
     registerSupporterHandlers();
@@ -191,23 +221,50 @@ function bootstrap(): void {
     registerSyncHandlers();
     registerLanguageHandlers();
     registerAttachmentHandlers();
+    registerLoggerHandlers();
     registerSystemHandlers();
     //Menu.setApplicationMenu(null);
-    createWindow();
+    try {
+      await createWindow();
+    } catch (error) {
+      loggerService.error('Main window failed to open.', error);
+      throw error;
+    }
+    if (isQuitting) return;
     createTray();
 
     app.on('activate', () => {
       showMainWindow();
     });
   });
+  void startup.catch((error) => {
+    loggerService.error('Application startup failed.', error);
+    if (!isQuitting) app.quit();
+  });
 
-  app.on('before-quit', () => {
+  let shutdown: Promise<void> | undefined;
+  app.on('before-quit', (event) => {
     isQuitting = true;
+    if (quitFinished) return;
+    event.preventDefault();
+    shutdown ??= (async () => {
+      loggerService.info('Application is shutting down.');
+      // Let pending initialization settle before closing the database.
+      await startup.catch(() => {});
+      try {
+        await dbService.close();
+      } catch (error) {
+        loggerService.error('Database shutdown failed.', error);
+      }
+      await loggerService.shutdown();
+    })().finally(() => {
+      quitFinished = true;
+      app.quit();
+    });
   });
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {
-      void dbService.close();
       app.quit();
     }
   });

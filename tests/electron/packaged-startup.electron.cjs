@@ -57,6 +57,26 @@ async function run() {
   assert.deepEqual(failures, [], 'Renderer startup errors');
   checks.push('packaged main module imported, renderer content loaded, preload API exposed');
 
+  phase = 'logging';
+  const monitoringConfig = path.join(process.resourcesPath, 'monitoring', 'values.json');
+  assert.equal(typeof JSON.parse(await fs.readFile(monitoringConfig, 'utf8')).logging, 'boolean');
+  assert.equal(typeof (await importApp('services/otlp-logs.js')).OtlpLogs, 'function');
+  await invoke('logging:writeBatch', [{
+    event: 'agent.started', severity: 'INFO', attributes: { agent: 'MockAgent' },
+  }]);
+  const logFile = path.join(temporary, 'logs', 'application.jsonl');
+  let records = [];
+  const logDeadline = Date.now() + 3000;
+  while (Date.now() < logDeadline) {
+    const text = await fs.readFile(logFile, 'utf8').catch(() => '');
+    records = text.split('\n').slice(0, -1).map(line => JSON.parse(line));
+    if (records.some(record => record.event === 'agent.started')) break;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert(records.some(record => record.event === 'app.started' && record.environment === 'production'));
+  assert(records.some(record => record.event === 'agent.started' && record.source === 'angular.agent'));
+  checks.push('monitoring resource, OTLP exporter import, and renderer logs through the preload bridge');
+
   phase = 'IPC';
   assert.equal(await invoke('system:getAppVersion'), app.getVersion());
   assert.equal((await invoke('auth:getCurrentUser')), null);

@@ -2,6 +2,9 @@ appId: com.ai-chat.desktop
 productName: AI Chat
 directories:
   output: release
+extraResources:
+  - from: shared/environments/dev/values.json
+    to: monitoring/values.json
 # PowerSync's Windows DLL requires the VC runtime, even on PCs without Visual Studio.
 extraFiles:
   - from: build/windows-runtime/vcruntime140.dll

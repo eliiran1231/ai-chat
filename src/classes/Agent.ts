@@ -7,6 +7,8 @@ import { Supporter } from "./Supporter";
 import { Subscription } from "rxjs";
 import { AgentsService } from "../services/agents.service";
 import { MessageStatus } from "../enums/MessagesStatus";
+import type { LogAttributes } from "../../shared/logging/log-entry";
+import { LoggerService } from "../services/logger.service";
 
 export class Agent {
     chat!: Chat;
@@ -20,6 +22,17 @@ export class Agent {
     private onAnswerSelectedHandler?: Subscription;
     private _name?: string;
     private agentService: AgentsService;
+    protected readonly logger: LoggerService | null;
+
+    get loggingName(): NonNullable<LogAttributes["agent"]> {
+        try {
+            const name = this.agentService.getAgentName(this);
+            if (name === "AiAgent" || name === "FlowAgent" || name === "MockAgent") return name;
+        } catch {
+            // An unregistered agent can still be used by a caller.
+        }
+        return "custom";
+    }
     set name(name: string){
         if(this._name) throw new Error("this agent name was already set and cannot be changed");
         this._name = name;
@@ -31,6 +44,7 @@ export class Agent {
     
     constructor(injector: Injector) {
         this.agentService = injector.get(AgentsService);
+        this.logger = injector.get(LoggerService, null);
     }
 
     private findLastSupporterQuestion(messages: Message[]): Question | undefined {
@@ -62,12 +76,14 @@ export class Agent {
         this.onBatchEditedHandler = chat.onMessagesEdited.subscribe(this.onMessagesEdited.bind(this));
     }
 
-    respond() : void | Promise<void> {
+    respond(context?: LogAttributes): void | Promise<void> {
         this.lastMessage = this.chat.messages().at(-1);
         if (!this.lastMessage) {
+            this.logger?.warn("Agent cannot respond in its current state.", context);
             throw new Error("respond was called but there is nothing to respond to");
         }
         else if (this.lastMessage.from()?.type == "supporter") {
+            this.logger?.warn("Agent cannot respond in its current state.", context);
             throw new Error("respond was called but there is nothing to respond to. the last message is from the agent");
         }
         this.lastMessage.status.set(MessageStatus.Read);
@@ -118,7 +134,13 @@ export class Agent {
         this.lastMessage = this.chat.messages().at(-1);
         const sender = this.findLastSupporterMessage(this.chat.messages())?.from();
         if (!sender?.senderClass || sender.senderClass === this.constructor) return; 
-        const newAgent = this.agentService.getAgentByClass(sender.senderClass);
+        let newAgent: Agent;
+        try {
+            newAgent = this.agentService.getAgentByClass(sender.senderClass);
+        } catch (error) {
+            this.logger?.error("Agent handoff failed.", error, { previousAgent: this.loggingName });
+            throw error;
+        }
         await this.supporter.setAgent(newAgent);
     }
 

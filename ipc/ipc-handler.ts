@@ -1,4 +1,6 @@
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
+import type { LogMessage } from '../shared/logging/log-entry.js';
+import { loggerService } from '../services/logger.service.js';
 
 export const rendererEntryUrl = new URL('../dist/ai-chat/browser/index.html', import.meta.url).href;
 
@@ -15,6 +17,7 @@ type IpcHandler<TArgs extends unknown[], TResult> = (
 
 export function withIpcErrorHandling<TArgs extends unknown[], TResult>(
   handler: IpcHandler<TArgs, TResult>,
+  failureMessage: LogMessage | null = 'IPC handler failed.',
 ): IpcHandler<TArgs, Promise<TResult>> {
   return async (event, ...args) => {
     try {
@@ -30,7 +33,7 @@ export function withIpcErrorHandling<TArgs extends unknown[], TResult>(
 
       return await handler(event, ...args);
     } catch (error) {
-      console.error('IPC handler failed.', error);
+      if (failureMessage) loggerService.error(failureMessage, error);
       throw new Error(error instanceof Error ? error.message : 'Unexpected IPC handler error.');
     }
   };

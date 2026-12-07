@@ -9,6 +9,7 @@ import { Uuid } from '../../shared/Uuid';
 import { AppNotificationService } from './app-notification.service';
 import { Subscription } from 'rxjs';
 import { MockAgent } from '../agents/MockAgent/MockAgent';
+import { LoggerService } from './logger.service';
 
 @Injectable({
   providedIn: 'root'
@@ -23,6 +24,7 @@ export class ChatService {
   private pendingCreateChat = signal<Promise<Chat> | null>(null);
   private notificationSubscriptions = new Map<string, Subscription>();
   private notificationService = inject(AppNotificationService);
+  private readonly logger = inject(LoggerService);
   selectedChat = computed(() => this.getChatById(this.selectedChatId()));
   injector = inject(Injector);
 
@@ -59,7 +61,7 @@ export class ChatService {
         try {
           for await (const chat of provider.getChats()) this.addChat(chat);
         } catch (error) {
-          console.error(error);
+          this.logger.error('Failed to load chats.', error, { operation: 'load' });
         }
       }));
       this.loaded = true;
@@ -167,6 +169,9 @@ export class ChatService {
 
     try {
       return await pending;
+    } catch (error) {
+      this.logger.error('Failed to create a chat.', error);
+      throw error;
     } finally {
       this.isCreatingChat.set(false);
       this.pendingCreateChat.set(null);

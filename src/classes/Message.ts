@@ -131,7 +131,6 @@ export class Message extends SyncedEntity {
             }
         }
         delete options.id
-        console.log(options)
         return new (message.constructor as typeof Message)(message.value(), options);
     }
 

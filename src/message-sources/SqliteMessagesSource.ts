@@ -8,6 +8,7 @@ import { AgentsService } from '../services/agents.service';
 import { DbService } from '../services/db.service';
 import { MessageRecord } from '../interfaces/db/MessageRecord';
 import { Unsent } from '../app/types/Unsent';
+import type { LoggerService } from '../services/logger.service';
 
 export class SqliteMessagesSource extends MessageSource {
   constructor(
@@ -15,6 +16,7 @@ export class SqliteMessagesSource extends MessageSource {
     private readonly dbService: DbService,
     private readonly commitMessageChanges: (message: Message) => Promise<any>,
     private readonly agentsService: AgentsService,
+    private readonly logger?: LoggerService,
   ) {
     super(chat);
   }
@@ -48,6 +50,9 @@ export class SqliteMessagesSource extends MessageSource {
 
   private hydrateQuestion(record: MessageRecord, options: MessageOptions): Question {
     const validatorSpec = coerceValidatorSpec(record.validatorSpec);
+    if (record.validatorSpec != null && !validatorSpec) {
+      this.logger?.warn('Unknown persisted validator spec ignored.');
+    }
     const questionOptions: QuestionOptions = {
       ...options,
       possibleAnswers: record.possibleAnswers,

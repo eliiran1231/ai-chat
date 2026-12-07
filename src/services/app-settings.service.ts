@@ -1,3 +1,4 @@
+import { LoggerService } from './logger.service';
 import { Injectable, inject, signal } from '@angular/core';
 
 import { ElectronService } from './electron.service';
@@ -18,6 +19,7 @@ const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {
   providedIn: 'root',
 })
 export class AppSettingsService {
+  private readonly logger = inject(LoggerService);
   private readonly electronService = inject(ElectronService);
 
   readonly generalSettings = signal<GeneralSettings>({ ...DEFAULT_GENERAL_SETTINGS });
@@ -41,7 +43,7 @@ export class AppSettingsService {
       });
       this.generalSettings.update((currentSettings) => ({ ...currentSettings, [key]: settings[key] }));
     } catch (error) {
-      console.warn('Failed to update app settings.', error);
+      this.logger.error('Application settings request failed.', error, { operation: 'update' });
       this.generalSettings.update((currentSettings) =>
         currentSettings[key] === value ? { ...currentSettings, [key]: previousSettings[key] } : currentSettings,
       );
@@ -61,7 +63,7 @@ export class AppSettingsService {
       const settings = await this.electronService.invoke<GeneralSettings>('settings:resetGeneral');
       this.generalSettings.set(settings);
     } catch (error) {
-      console.warn('Failed to reset app settings.', error);
+      this.logger.error('Application settings request failed.', error, { operation: 'reset' });
       this.generalSettings.set(previousSettings);
     }
   }
@@ -75,7 +77,7 @@ export class AppSettingsService {
       const settings = await this.electronService.invoke<GeneralSettings>('settings:getGeneral');
       this.generalSettings.set(settings);
     } catch (error) {
-      console.warn('Failed to load app settings. Using defaults.', error);
+      this.logger.error('Application settings request failed.', error, { operation: 'load' });
     }
   }
 }

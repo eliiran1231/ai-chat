@@ -1,0 +1,6 @@
+{
+  "logging": false,
+  "endpoint": "",
+  "exportIntervalMs": 2000,
+  "exportTimeoutMs": 3000
+}

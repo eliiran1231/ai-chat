@@ -1,3 +1,4 @@
+import { LoggerService } from './logger.service';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { BasicInfo } from '../interfaces/BasicInfo';
 import { ElectronService } from './electron.service';
@@ -22,6 +23,7 @@ export interface ProfileRow {
   providedIn: 'root',
 })
 export class ProfileService {
+  private readonly logger = inject(LoggerService);
   private electronService: ElectronService = inject(ElectronService);
 
   readonly basicInfo = signal<BasicInfo>({ ...EMPTY_BASIC_INFO });
@@ -71,7 +73,7 @@ export class ProfileService {
     try {
       this.basicInfo.set(await this.electronService.invoke<BasicInfo>('system:getBasicInfo'));
     } catch (error) {
-      console.warn('Unable to load system basic info via Electron:', error);
+      this.logger.error('Profile operation failed.', error, { operation: 'load' });
     }
 
     return this.basicInfo();
@@ -87,7 +89,7 @@ export class ProfileService {
       this.profilePhotoUrl.set(dataUrl);
       localStorage.setItem(PROFILE_PHOTO_STORAGE_KEY, dataUrl);
     } catch (error) {
-      console.warn('Unable to save profile photo locally:', error);
+      this.logger.error('Profile operation failed.', error, { operation: 'save' });
     }
   }
 

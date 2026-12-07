@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const database = vi.hoisted(() => ({
+  waitForReady: vi.fn().mockResolvedValue(undefined),
   connect: vi.fn().mockResolvedValue(undefined),
   waitForFirstSync: vi.fn(),
   disconnect: vi.fn().mockResolvedValue(undefined),

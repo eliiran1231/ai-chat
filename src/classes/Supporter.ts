@@ -11,6 +11,7 @@ import { signal, Signal, type Type } from "@angular/core";
 import { syncedSignal, SyncedSignal } from "../signals/syncedSignal";
 import { MessageCollection } from "./MessageCollection";
 import { OperationsNegotiator } from "../interfaces/OperationsNegotiator";
+import type { LoggerService } from "../services/logger.service";
 
 export class Supporter extends SyncedEntity {
     public readonly id!: Signal<Uuid>;
@@ -27,7 +28,7 @@ export class Supporter extends SyncedEntity {
     get context(){
         return this._context;
     }
-    constructor(id: Uuid, name?: string, expects?: "message" | "question" | "answer", context?: any){
+    constructor(id: Uuid, name?: string, expects?: "message" | "question" | "answer", context?: any, private readonly logger?: LoggerService){
         super();
         this.id = signal(id);
         this.name = syncedSignal(name ?? "Supporter");
@@ -57,11 +58,24 @@ export class Supporter extends SyncedEntity {
     }
 
     async respond(){
-        if(!this.agent) {
-            console.error("no agent was set! please set an agent to respond to the client"); 
+        const agent = this.agent;
+        if (!agent) {
+            this.logger?.warn("Agent cannot respond in its current state.");
             return;
         }
-        await this.agent.respond();
+        const started = performance.now();
+        const context = { agent: agent.loggingName, correlationId: globalThis.crypto?.randomUUID?.() };
+        this.logger?.info("Agent execution started.", context);
+        try {
+            await agent.respond(context);
+            this.logger?.info("Agent execution completed.", { ...context, durationMs: Math.round(performance.now() - started) });
+        } catch (error) {
+            this.logger?.error("Agent execution failed.", error, {
+                ...context,
+                durationMs: Math.round(performance.now() - started),
+            });
+            throw error;
+        }
     }
 
     createMessageCollection(): MessageCollection{
@@ -69,10 +83,19 @@ export class Supporter extends SyncedEntity {
     }
 
     async setAgent(agent: Agent, isNewChat = false){
-        await this.agent?.onDestroy();
-        this.agent = agent;
-        await this.agent.init(this.chat, this, isNewChat);
-        this.onAgentSwitch.next(agent);
+        const previousAgent = this.agent?.loggingName;
+        const context = { agent: agent.loggingName, previousAgent };
+        try {
+            await this.agent?.onDestroy();
+            this.agent = agent;
+            await agent.init(this.chat, this, isNewChat);
+            this.logger?.info("Agent initialized.", context);
+            this.onAgentSwitch.next(agent);
+            if (previousAgent) this.logger?.info("Agent switched.", context);
+        } catch (error) {
+            this.logger?.error("Agent handoff failed.", error, context);
+            throw error;
+        }
     }
 
     async setContext(context: any){

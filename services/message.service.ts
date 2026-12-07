@@ -77,11 +77,11 @@ function isAttachmentPayload(value: unknown): value is AttachmentPayload {
 }
 
 function parseAttachmentColumn(db: DbService, row: Pick<MessageRow, 'id' | 'attachment'>) {
-  const parsedValue = db.parseJsonColumn(row.attachment, 'attachment', row.id);
+  const parsedValue = db.parseJsonColumn(row.attachment, 'attachment');
   if (parsedValue === undefined) return undefined;
   if (isAttachmentPayload(parsedValue)) return parsedValue;
 
-  console.warn(`Unexpected attachment payload for message ${row.id}.`, parsedValue);
+  loggerService.warn('Invalid persisted database field.', { field: 'attachment' });
   return undefined;
 }
 
@@ -96,7 +96,7 @@ async function deleteMessageAttachment(
     if (!attachment) return;
     await attachmentService.cancelAttachment(row.chatId, path.basename(path.dirname(attachment.url)));
   } catch (error) {
-    console.error(`Failed to delete attachment for message ${row.id}.`, error);
+    loggerService.error('Attachment cleanup failed.', error, { operation: 'delete' });
   }
 }
 
@@ -238,7 +238,7 @@ export class MessageService {
     return {
       id: row.id,
       chatId: row.chatId,
-      from: this.parseSender(row.sender, row.id),
+      from: this.parseSender(row.sender),
       messageType: row.messageType ?? 'message',
       value: row.value,
       tag: row.tag ?? undefined,
@@ -248,17 +248,17 @@ export class MessageService {
       editable: Boolean(row.editable),
       deletable: Boolean(row.deletable),
       attachment: parseAttachmentColumn(this.db, row),
-      possibleAnswers: this.parseStringArrayColumn(row.possibleAnswers, 'possible_answers', row.id),
-      answerSelectionMode: this.parseAnswerSelectionMode(row.answerSelectionMode, row.id),
-      validatorSpec: this.db.parseJsonColumn(row.validatorSpec, 'validator_spec', row.id),
+      possibleAnswers: this.parsePossibleAnswers(row.possibleAnswers),
+      answerSelectionMode: this.parseAnswerSelectionMode(row.answerSelectionMode),
+      validatorSpec: this.db.parseJsonColumn(row.validatorSpec, 'validator_spec'),
       validationErrorMessage: row.validationErrorMessage ?? undefined,
     };
   }
 
-  private parseSender(value: string, rowId: Uuid): MessageSenderRecord | undefined {
+  private parseSender(value: string): MessageSenderRecord | undefined {
     // Older rows stored only the participant role.
     if (value === 'client' || value === 'supporter') return { type: value };
-    const sender: unknown = this.db.parseJsonColumn(value, 'sender', rowId);
+    const sender: unknown = this.db.parseJsonColumn(value, 'sender');
     if (isJsonObject(sender)) {
       if (sender['type'] === 'client') return { type: 'client' };
       if (
@@ -268,27 +268,20 @@ export class MessageService {
         return { type: 'supporter', agentName: sender['agentName'] as string | undefined };
       }
     }
-    console.warn(`Unexpected sender payload for message ${rowId}.`);
+    if (sender !== undefined) loggerService.warn('Invalid persisted database field.', { field: 'sender' });
     return undefined;
   }
 
-  private parseAnswerSelectionMode(
-    value: string | null,
-    rowId: Uuid,
-  ): AnswerSelectionMode | undefined {
+  private parseAnswerSelectionMode(value: string | null): AnswerSelectionMode | undefined {
     if (value === 'single' || value === 'multiple') return value;
     if (!value) return undefined;
 
-    console.warn(`Unexpected answer_selection_mode payload for message ${rowId}.`, value);
+    loggerService.warn('Invalid persisted database field.', { field: 'answer_selection_mode' });
     return undefined;
   }
 
-  private parseStringArrayColumn(
-    value: string | null,
-    fieldName: string,
-    rowId: Uuid,
-  ): string[] | undefined {
-    const parsedValue = this.db.parseJsonColumn(value, fieldName, rowId);
+  private parsePossibleAnswers(value: string | null): string[] | undefined {
+    const parsedValue = this.db.parseJsonColumn(value, 'possible_answers');
     if (parsedValue === undefined) {
       return undefined;
     }
@@ -297,9 +290,10 @@ export class MessageService {
       return parsedValue;
     }
 
-    console.warn(`Unexpected ${fieldName} payload for message ${rowId}.`, parsedValue);
+    loggerService.warn('Invalid persisted database field.', { field: 'possible_answers' });
     return undefined;
   }
 }
 
 export const messageService = new MessageService(dbService);
+import { loggerService } from './logger.service.js';

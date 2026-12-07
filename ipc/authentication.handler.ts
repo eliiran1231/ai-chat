@@ -23,7 +23,7 @@ export function registerAuthenticationHandlers(): void {
       dbService.startSync();
       await dbService.waitForInitialSync();
       return user;
-    }),
+    }, 'Authentication IPC failed.'),
   );
   ipcMain.handle(
     AUTH_CHANNELS.login,
@@ -32,11 +32,11 @@ export function registerAuthenticationHandlers(): void {
       dbService.startSync();
       await dbService.waitForInitialSync();
       return user;
-    }),
+    }, 'Authentication IPC failed.'),
   );
   ipcMain.handle(
     AUTH_CHANNELS.getCurrentUser,
-    withIpcErrorHandling(() => authenticationService.getCurrentUser()),
+    withIpcErrorHandling(() => authenticationService.getCurrentUser(), 'Authentication IPC failed.'),
   );
   ipcMain.handle(
     AUTH_CHANNELS.logout,
@@ -47,6 +47,6 @@ export function registerAuthenticationHandlers(): void {
         await dbService.disconnect();
         if (policy.clearLocalData) await dbService.clearLocalData();
       }
-    }),
+    }, 'Authentication IPC failed.'),
   );
 }

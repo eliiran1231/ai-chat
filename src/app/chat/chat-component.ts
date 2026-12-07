@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, ViewChild, computed, effect, input, output, signal, untracked } from '@angular/core';
+import { Component, ViewChild, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Answer } from '../../classes/Answer';
 import { Chat } from '../../classes/Chat';
 import { ChatInputComponent } from '../chat-input-component/chat-input-component';
@@ -19,6 +19,7 @@ import {
 } from '../../utils/chat-message-date-separator';
 import { TranslatePipe } from '../shared/translate.pipe';
 import { EditProposal } from '../../classes/Proposals';
+import { LoggerService } from '../../services/logger.service';
 
 type AttachmentPreview = {
   file: File;
@@ -45,6 +46,7 @@ type AttachmentPreview = {
   styleUrl: './chat-component.scss',
 })
 export class ChatComponent {
+  private readonly logger = inject(LoggerService);
   readonly shouldShowDateSeparator = shouldShowDateSeparator;
   readonly shouldShowMessageTail = shouldShowMessageTail;
   readonly chat = input.required<Chat>();
@@ -113,6 +115,9 @@ export class ChatComponent {
           this.scrollbar.adapter.scrollYTo(previousScrollTop + addedHeight);
         });
       }
+    } catch (error) {
+      this.logger.error('Failed to load older messages.', error);
+      throw error;
     } finally {
       this.isLoadingOlderMessages.set(false);
     }
@@ -155,17 +160,23 @@ export class ChatComponent {
 
     this.attachmentPreview.set(undefined);
     if (preview.saving || preview.path) {
-      await preview.chat.onFileCanceled(preview.path).catch(console.error);
+      await preview.chat.onFileCanceled(preview.path).catch((error) => {
+        this.logger.error('Attachment operation failed.', error, { operation: 'cancel' });
+      });
     }
   }
 
   closePreview(file: File): void {
     const preview = this.attachmentPreview();
     this.attachmentPreview.set(undefined);
-    void preview?.chat.onFileSubmited(file);
+    void preview?.chat.onFileSubmited(file).catch((error) => {
+      this.logger.error('Attachment operation failed.', error, { operation: 'save' });
+      throw error;
+    });
   }
 
   async openPreviewPage(file: File): Promise<void> {
+    this.logger.info('Attachment selected.', { sizeBytes: file.size });
     void this.cancelPreview();
     const chat = this.chat();
     const preview: AttachmentPreview = { file, chat, saving: true };
@@ -177,10 +188,14 @@ export class ChatComponent {
         this.attachmentPreview.set({ file, chat, path });
       } else if (path) {
         // Cancellation can reach Electron before the renderer finishes reading the file.
-        await chat.onFileCanceled(path).catch(console.error);
+        await chat.onFileCanceled(path).catch((error) => {
+          this.logger.error('Attachment operation failed.', error, { operation: 'cancel' });
+        });
       }
     } catch (error) {
-      if (this.attachmentPreview() === preview) console.error(error);
+      if (this.attachmentPreview() === preview) {
+        this.logger.error('Attachment operation failed.', error, { operation: 'save' });
+      }
     } finally {
       preview.saving = false;
     }

@@ -4,6 +4,7 @@ import type { ReadChatFileChunk } from '../shared/files/ReadChatFileChunk.js';
 import { app } from 'electron';
 import { fileExplorerService } from './file-explorer.service.js';
 import { readdir } from 'node:fs/promises';
+import { loggerService } from './logger.service.js';
 
 export type AttachmentWritingJob = {
   controller: AbortController;
@@ -42,7 +43,9 @@ export class AttachmentService {
 
   private cleanupWritingJob(job: AttachmentWritingJob): Promise<void> {
     job.cleanup ??= this.getChatCleanup(job.directoryPath)
-      ?? fileExplorerService.deleteDirectory(job.directoryPath).catch(console.error);
+      ?? fileExplorerService.deleteDirectory(job.directoryPath).catch((error) => {
+        loggerService.error('Attachment cleanup failed.', error, { operation: 'delete' });
+      });
     return job.cleanup;
   }
 
@@ -62,8 +65,12 @@ export class AttachmentService {
     try {
       await job.completion;
       controller.signal.throwIfAborted();
+      loggerService.info('Attachment saved.', { operation: 'save', sizeBytes: bytes.byteLength });
       return path.join(attachmentDirectory, name);
     } catch (error) {
+      if (!controller.signal.aborted) {
+        loggerService.error('Attachment save failed.', error, { operation: 'write' });
+      }
       await this.cleanupWritingJob(job);
       throw error;
     } finally {
@@ -73,6 +80,7 @@ export class AttachmentService {
 
   async cancelAttachment(chatId: string, attachmentId: string): Promise<void> {
     const attachmentDirectory = this.getAttachmentDirectory(chatId, attachmentId);
+    loggerService.info('Attachment cancelled.', { operation: 'cancel' });
     const chatCleanup = this.getChatCleanup(attachmentDirectory);
     if (chatCleanup) return chatCleanup;
 
@@ -83,7 +91,9 @@ export class AttachmentService {
       await this.cleanupWritingJob(job);
       return;
     }
-    await fileExplorerService.deleteDirectory(attachmentDirectory).catch(console.error);
+    await fileExplorerService.deleteDirectory(attachmentDirectory).catch((error) => {
+      loggerService.error('Attachment cleanup failed.', error, { operation: 'cancel' });
+    });
   }
 
   async deleteChatAttachments(chatId: string): Promise<void> {
@@ -98,7 +108,7 @@ export class AttachmentService {
     // Let each write settle and join any cleanup that started before this one.
     const cleanup = Promise.all(jobs.map((job) => job.cleanup ?? job.completion.catch(() => {})))
       .then(() => fileExplorerService.deleteDirectory(directory))
-      .catch(console.error)
+      .catch((error) => loggerService.error('Attachment cleanup failed.', error, { operation: 'delete' }))
       .finally(() => {
         this.chatCleanups.delete(key);
       });
@@ -124,12 +134,16 @@ export class AttachmentService {
       throw new Error('Invalid attachmentID.');
     }
 
-    const attachmentDirectory = this.getAttachmentDirectory(chatId, attachmentID);
-    const entries = await readdir(attachmentDirectory, { withFileTypes: true });
-    const file = entries.find((entry) => entry.isFile());
-    if (!file) throw new Error('Attachment file not found.');
-    const filePath = path.join(attachmentDirectory, file.name);
-    return fileExplorerService.readFile(filePath, offset);
+    try {
+      const attachmentDirectory = this.getAttachmentDirectory(chatId, attachmentID);
+      const entries = await readdir(attachmentDirectory, { withFileTypes: true });
+      const file = entries.find((entry) => entry.isFile());
+      if (!file) throw new Error('Attachment file not found.');
+      return await fileExplorerService.readFile(path.join(attachmentDirectory, file.name), offset);
+    } catch (error) {
+      loggerService.error('File read failed.', error, { operation: 'read' });
+      throw error;
+    }
   }
 }
 

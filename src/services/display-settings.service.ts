@@ -1,4 +1,5 @@
-import { Injectable, signal } from '@angular/core';
+import { LoggerService } from './logger.service';
+import { Injectable, inject, signal } from '@angular/core';
 
 export type DisplayTheme = 'System' | 'Light' | 'Dark';
 export type DisplayDensity = 'Comfortable' | 'Compact' | 'Spacious';
@@ -25,6 +26,7 @@ const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   providedIn: 'root',
 })
 export class DisplaySettingsService {
+  private readonly logger = inject(LoggerService);
   readonly settings = signal<DisplaySettings>(this.loadSettings());
 
   constructor() {
@@ -97,7 +99,7 @@ export class DisplaySettingsService {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
     } catch (error) {
-      console.warn('Unable to save display settings locally:', error);
+      this.logger.error('Could not save local preferences.', error, { operation: 'save' });
     }
   }
 

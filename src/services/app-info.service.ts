@@ -1,3 +1,4 @@
+import { LoggerService } from './logger.service';
 import { Injectable, computed, inject, signal } from '@angular/core';
 
 import { ElectronService } from './electron.service';
@@ -8,6 +9,7 @@ const FALLBACK_VERSION = '';
   providedIn: 'root',
 })
 export class AppInfoService {
+  private readonly logger = inject(LoggerService);
   private readonly electronService = inject(ElectronService);
 
   private readonly loadedVersion = signal(FALLBACK_VERSION);
@@ -25,7 +27,7 @@ export class AppInfoService {
     try {
       this.loadedVersion.set(await this.electronService.invoke<string>('system:getAppVersion'));
     } catch (error) {
-      console.warn('Unable to load the application version.', error);
+      this.logger.error('Could not load application version.', error);
     }
   }
 }

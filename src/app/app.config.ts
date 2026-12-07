@@ -1,5 +1,6 @@
 import {
   ApplicationConfig,
+  ErrorHandler,
   provideBrowserGlobalErrorListeners,
   provideZoneChangeDetection,
 } from '@angular/core';
@@ -13,12 +14,14 @@ import { provideAgents } from '../services/agents.module';
 import { AppChatProvidersModule } from './app-chat-providers.module';
 import { importProvidersFrom } from '@angular/core';
 import { sanitizeMarkdown } from '../utils/sanitize-markdown';
+import { LoggingErrorHandler } from '../services/logger.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideHttpClient(),
     provideZoneChangeDetection({ eventCoalescing: true }),
     provideBrowserGlobalErrorListeners(),
+    { provide: ErrorHandler, useClass: LoggingErrorHandler },
     provideMarkdown({
       sanitize: {
         provide: SANITIZE,
