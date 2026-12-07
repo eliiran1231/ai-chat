@@ -31,10 +31,10 @@
     <ng-scrollbar
       #chatScrollbar
       [reachedTopOffset]="SCROLLBAR_OFFSET"
-      [class.is-scrolling]="isScrolling()"
-      (scroll)="onScroll()"
-      (scrollend)="onChatScrollEnd()"
+      [reachedBottomOffset]="SCROLLBAR_OFFSET"
       (reachedTop)="onTopReached()"
+      (droppedBottom)="showScrollButton()"
+      (reachedBottom)="hideScrollButton()"
       (afterUpdate)="onScrollbarUpdate()"
       (afterInit)="scrollToBottom()"
       appearance="compact"

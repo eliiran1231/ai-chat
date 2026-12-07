@@ -1,5 +1,14 @@
 import { DatePipe } from '@angular/common';
-import { Component, ViewChild, computed, effect, input, output, signal, untracked } from '@angular/core';
+import {
+  Component,
+  ViewChild,
+  computed,
+  effect,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { Answer } from '../../classes/Answer';
 import { Chat } from '../../classes/Chat';
 import { ChatInputComponent } from '../chat-input-component/chat-input-component';
@@ -80,19 +89,8 @@ export class ChatComponent {
   activeSearchResultIndex = signal(-1);
   editingMessage = signal<Message | undefined>(undefined);
   awayFromBottom = signal(false);
-  isScrolling = signal(false);
   isAnswerSheetOpen = signal(false);
   isLoadingOlderMessages = signal(false);
-
-  onScroll(): void {
-    this.updateAwayFromBottom();
-    if (!this.isScrolling()) {
-      this.isScrolling.set(true);
-    }
-  }
-  onChatScrollEnd(): void {
-    this.isScrolling.set(false);
-  }
 
   onTopReached(): void {
     void this.loadOlderMessages();
@@ -240,6 +238,7 @@ export class ChatComponent {
     }
 
     await selection.delete();
+    this.hideScrollButton();
   }
 
   async retryMessage(message: Message) {
@@ -289,17 +288,15 @@ export class ChatComponent {
   }
 
   onScrollbarUpdate(): void {
-    if (!this.awayFromBottom()) {
-      void this.scrollToBottom();
-      return;
-    }
-
-    this.updateAwayFromBottom();
+    !this.awayFromBottom() && this.scrollToBottom();
   }
 
-  private updateAwayFromBottom(): void {
-    const { contentHeight, clientHeight, scrollTop } = this.scrollbar.adapter;
-    this.awayFromBottom.set(contentHeight - clientHeight - scrollTop > this.SCROLLBAR_OFFSET);
+  showScrollButton() {
+    this.awayFromBottom.set(true);
+  }
+
+  hideScrollButton() {
+    this.awayFromBottom.set(false);
   }
 
   scrollToBottom() {
