@@ -4,8 +4,8 @@ import {
   createLogEntry,
   describeLogEvent,
   type LogAttributes,
+  type LogEvent,
   type LogEntry,
-  type LogMessage,
   type LogSeverity,
 } from '../shared/logging/log-entry.js';
 import { LocalLogWriter } from './local-log-writer.js';
@@ -31,48 +31,41 @@ interface LoggerOptions {
   configPath: string;
 }
 
-const CONFIG_POLL_INTERVAL_MS = 2000;
-
 export class LoggerService {
   private session?: LogSession;
   private local?: LocalLogWriter;
   private remote?: OtlpLogs;
-  private remoteConfigKey?: string;
-  private configPath?: string;
-  private polling?: ReturnType<typeof setInterval>;
-  private reloading?: Promise<void>;
+  private initialization?: Promise<void>;
   private stopping?: Promise<void>;
-  private invalidConfigReported = false;
   private lastExportWarning = -Infinity;
 
   initialize(options: LoggerOptions): Promise<void> {
-    if (this.session || this.stopping) return this.reloading ?? Promise.resolve();
-    this.session = {
+    if (this.initialization || this.stopping) return this.initialization ?? Promise.resolve();
+    const session: LogSession = {
       version: options.version,
       environment: options.environment,
       sessionId: randomUUID(),
     };
+    this.session = session;
     this.local = new LocalLogWriter(join(options.userData, 'logs'));
-    this.configPath = options.configPath;
-    this.polling = setInterval(() => void this.reloadMonitoringConfig(), CONFIG_POLL_INTERVAL_MS);
-    this.polling.unref();
-    return this.reloadMonitoringConfig();
+    this.initialization = this.initializeRemote(options.configPath, session);
+    return this.initialization;
   }
 
-  debug(message: LogMessage, context?: LogAttributes): void {
-    this.log('DEBUG', message, context);
+  debug(event: LogEvent, context?: LogAttributes): void {
+    this.log('DEBUG', event, context);
   }
 
-  info(message: LogMessage, context?: LogAttributes): void {
-    this.log('INFO', message, context);
+  info(event: LogEvent, context?: LogAttributes): void {
+    this.log('INFO', event, context);
   }
 
-  warn(message: LogMessage, context?: LogAttributes): void {
-    this.log('WARN', message, context);
+  warn(event: LogEvent, context?: LogAttributes): void {
+    this.log('WARN', event, context);
   }
 
-  error(message: LogMessage, error?: unknown, context?: LogAttributes): void {
-    this.log('ERROR', message, context, error);
+  error(event: LogEvent, error?: unknown, context?: LogAttributes): void {
+    this.log('ERROR', event, context, error);
   }
 
   writeRendererBatch(entries: readonly LogEntry[]): void {
@@ -80,22 +73,14 @@ export class LoggerService {
     for (const entry of entries) this.write(entry);
   }
 
-  reloadMonitoringConfig(): Promise<void> {
-    if (this.stopping || !this.configPath || !this.session) return Promise.resolve();
-    this.reloading ??= this.applyMonitoringConfig(this.configPath, this.session).finally(() => {
-      this.reloading = undefined;
-    });
-    return this.reloading;
-  }
-
   shutdown(): Promise<void> {
     this.stopping ??= this.stop();
     return this.stopping;
   }
 
-  private log(severity: LogSeverity, message: LogMessage, context?: LogAttributes, error?: unknown): void {
+  private log(severity: LogSeverity, event: LogEvent, context?: LogAttributes, error?: unknown): void {
     if (this.stopping) return;
-    const entry = createLogEntry(severity, message, context, error);
+    const entry = createLogEntry(severity, event, context, error);
     if (entry) this.write(entry);
   }
 
@@ -122,50 +107,34 @@ export class LoggerService {
   private reportExportFailure(): void {
     if (Date.now() - this.lastExportWarning < 60_000) return;
     this.lastExportWarning = Date.now();
-    this.localWarning('OTLP log export failed.');
+    this.localWarning('logging.export_failed');
   }
 
-  private localWarning(message: LogMessage): void {
-    const entry = createLogEntry('WARN', message);
+  private localWarning(event: LogEvent): void {
+    const entry = createLogEntry('WARN', event);
     if (entry) this.write(entry, true);
   }
 
-  private async applyMonitoringConfig(configPath: string, session: LogSession): Promise<void> {
+  private async initializeRemote(configPath: string, session: LogSession): Promise<void> {
     const { remote, invalid } = await loadMonitoringConfig(configPath);
-    if (this.stopping) return;
-    if (invalid && !this.invalidConfigReported) {
-      this.localWarning('Monitoring configuration is missing or invalid. Remote logging is disabled.');
-    }
-    this.invalidConfigReported = Boolean(invalid);
-
-    const key = remote ? JSON.stringify(remote) : undefined;
-    if (key === this.remoteConfigKey) return;
-    this.remoteConfigKey = key;
-    await this.stopRemote();
+    if (invalid) this.localWarning('logging.invalid_config');
     if (!remote || this.stopping) return;
     try {
       const { OtlpLogs } = await import('./otlp-logs.js');
       if (this.stopping) return;
       this.remote = new OtlpLogs(remote, session, () => this.reportExportFailure());
     } catch {
-      this.localWarning('Could not initialize remote logging.');
-    }
-  }
-
-  private async stopRemote(): Promise<void> {
-    const remote = this.remote;
-    this.remote = undefined;
-    try {
-      await remote?.shutdown();
-    } catch {
-      this.localWarning('Could not shut down remote logging cleanly.');
+      this.localWarning('logging.export_init_failed');
     }
   }
 
   private async stop(): Promise<void> {
-    clearInterval(this.polling);
-    await this.reloading;
-    await this.stopRemote();
+    await this.initialization;
+    try {
+      await this.remote?.shutdown();
+    } catch {
+      this.localWarning('logging.export_stop_failed');
+    }
     await this.local?.flush();
   }
 }

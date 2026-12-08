@@ -1,4 +1,5 @@
 import { Injector } from "@angular/core";
+import type { LogAttributes } from "../../../shared/logging/log-entry";
 import { Agent } from "../../classes/Agent";
 import { Chat } from "../../classes/Chat";
 import { Question } from "../../classes/Question";
@@ -99,4 +100,3 @@ export class MockAgent extends Agent {
     if (createNextQuestion) await this.supporter.ask(createNextQuestion());
   }
 }
-import type { LogAttributes } from "../../../shared/logging/log-entry";

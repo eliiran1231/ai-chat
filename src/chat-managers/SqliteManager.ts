@@ -65,7 +65,7 @@ export class SqliteManager extends ChatManager {
       }
       return MessageStatus.Sent;
     } catch (error) {
-      this.logger?.error('Chat persistence operation failed.', error, { operation: 'send' });
+      this.logger?.error('ui.chat_operation_failed', error, { operation: 'send' });
       return MessageStatus.Failed;
     }
   }
@@ -80,7 +80,7 @@ export class SqliteManager extends ChatManager {
         ? MessageStatus.Sent
         : MessageStatus.Failed;
     } catch (error) {
-      this.logger?.error('Chat persistence operation failed.', error, { operation: 'edit' });
+      this.logger?.error('ui.chat_operation_failed', error, { operation: 'edit' });
       return MessageStatus.Failed;
     }
   }
@@ -95,7 +95,7 @@ export class SqliteManager extends ChatManager {
         ? MessageStatus.Sent
         : MessageStatus.Failed;
     } catch (error) {
-      this.logger?.error('Chat persistence operation failed.', error, { operation: 'delete' });
+      this.logger?.error('ui.chat_operation_failed', error, { operation: 'delete' });
       return MessageStatus.Failed;
     }
   }

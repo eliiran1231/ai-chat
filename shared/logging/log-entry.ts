@@ -74,11 +74,7 @@ const events = {
 } as const;
 
 export type LogEvent = keyof typeof events;
-export type LogMessage = (typeof events)[LogEvent][0];
 export const describeLogEvent = (event: LogEvent) => events[event];
-const eventByMessage = new Map<string, LogEvent>(
-  (Object.keys(events) as LogEvent[]).map((event) => [events[event][0], event]),
-);
 
 const agentNames = ['AiAgent', 'FlowAgent', 'MockAgent', 'custom'] as const;
 const syncStates = ['local-only', 'connecting', 'syncing', 'online', 'offline', 'blocked', 'error', 'authentication-required'] as const;
@@ -207,12 +203,11 @@ export function normalizeLogError(error: unknown): LogError {
 
 export function createLogEntry(
   severity: LogSeverity,
-  message: LogMessage,
+  event: LogEvent,
   context?: LogAttributes,
   error?: unknown,
 ): LogEntry | undefined {
-  const event = eventByMessage.get(message);
-  if (!event) return undefined;
+  if (typeof event !== 'string' || !Object.hasOwn(events, event)) return undefined;
   const attributes: LogAttributes = {};
   try {
     if (plain(context)) {
@@ -245,9 +240,18 @@ function validRendererEntry(value: unknown): value is LogEntry {
   return typeof event === 'string' && Object.hasOwn(events, event) &&
     events[event as LogEvent][1].startsWith('angular.') &&
     oneOf(LOG_SEVERITIES)(value['severity']) &&
-    plain(attributes) && hasOnlyKeys(attributes, attributesKeys) &&
-    Object.keys(attributes).every((key) => attributeChecks[key as keyof LogAttributes](attributes[key])) &&
+    validAttributes(attributes) &&
     (error === undefined || validError(error));
+}
+
+function validAttributes(value: unknown): boolean {
+  if (!plain(value)) return false;
+  for (const key in value) {
+    if (!Object.hasOwn(attributeChecks, key) || !attributeChecks[key as keyof LogAttributes](own(value, key))) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function isRendererLogBatch(value: unknown): value is LogEntry[] {

@@ -51,7 +51,7 @@ export class SqliteMessagesSource extends MessageSource {
   private hydrateQuestion(record: MessageRecord, options: MessageOptions): Question {
     const validatorSpec = coerceValidatorSpec(record.validatorSpec);
     if (record.validatorSpec != null && !validatorSpec) {
-      this.logger?.warn('Unknown persisted validator spec ignored.');
+      this.logger?.warn('ui.validator_invalid');
     }
     const questionOptions: QuestionOptions = {
       ...options,

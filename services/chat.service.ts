@@ -111,7 +111,7 @@ export class ChatService {
       return parsedValue;
     }
 
-    loggerService.warn('Invalid persisted database field.', { field: 'avatar' });
+    loggerService.warn('database.invalid_data', { field: 'avatar' });
     return value;
   }
 
@@ -128,7 +128,7 @@ export class ChatService {
 
     if (deleted) {
       await attachmentService.deleteChatAttachments(chatId).catch((error) => {
-        loggerService.error('Attachment cleanup failed.', error, { operation: 'delete' });
+        loggerService.error('attachment.delete_failed', error, { operation: 'delete' });
       });
     }
     return deleted;

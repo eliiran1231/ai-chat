@@ -59,19 +59,19 @@ export async function getAllLanguages(): Promise<LanguageFile[]> {
     try {
       const parsed = JSON.parse(await fs.readFile(path.join(dir, file), 'utf8')) as unknown;
       if (!isLanguageFile(parsed)) {
-        loggerService.warn('Language file is invalid or unreadable.');
+        loggerService.warn('language.invalid');
         continue;
       }
 
       if (codes.has(parsed.code)) {
-        loggerService.warn('Duplicate language code skipped.');
+        loggerService.warn('language.duplicate');
         continue;
       }
 
       codes.add(parsed.code);
       loaded.push(parsed);
     } catch (error) {
-      loggerService.error('Language file is invalid or unreadable.', error);
+      loggerService.error('language.invalid', error);
     }
   }
 
@@ -84,7 +84,7 @@ export async function getAllLanguages(): Promise<LanguageFile[]> {
   loaded.forEach((language) => {
     const missingKeys = Object.keys(englishStrings).filter((key) => !(key in language.strings));
     if (missingKeys.length) {
-      loggerService.warn('Language is missing translation keys.', { count: missingKeys.length });
+      loggerService.warn('language.incomplete', { count: missingKeys.length });
       language.strings = { ...englishStrings, ...language.strings };
     }
   });

@@ -21,8 +21,8 @@ describe('Angular LoggerService', () => {
   afterEach(() => vi.useRealTimers());
 
   it('sends a deferred batch through ElectronService with sanitized data', async () => {
-    logger.debug('Agent execution started.', { agent: 'MockAgent' });
-    logger.error('Unhandled Angular application error.', new Error('secret'));
+    logger.debug('agent.started', { agent: 'MockAgent' });
+    logger.error('ui.unhandled_error', new Error('secret'));
     expect(invoke).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(200);
     expect(invoke).toHaveBeenCalledOnce();
@@ -35,7 +35,7 @@ describe('Angular LoggerService', () => {
 
   it('contains IPC failures and can send the next batch', async () => {
     invoke.mockRejectedValueOnce(new Error('offline'));
-    expect(() => logger.info('Agent switched.')).not.toThrow();
+    expect(() => logger.info('agent.switched')).not.toThrow();
     await vi.advanceTimersByTimeAsync(200);
     TestBed.inject(LoggingErrorHandler).handleError('private');
     await vi.advanceTimersByTimeAsync(200);
@@ -46,7 +46,7 @@ describe('Angular LoggerService', () => {
   it('bounds batches and the queue while an IPC request is pending', async () => {
     let release!: () => void;
     invoke.mockImplementationOnce(() => new Promise<void>((resolve) => { release = resolve; }));
-    for (let i = 0; i < LOG_BATCH_LIMIT + 1000; i++) logger.info('Agent switched.');
+    for (let i = 0; i < LOG_BATCH_LIMIT + 1000; i++) logger.info('agent.switched');
     expect(invoke).toHaveBeenCalledOnce();
     expect(invoke.mock.calls[0][1]).toHaveLength(LOG_BATCH_LIMIT);
     release();
@@ -57,7 +57,7 @@ describe('Angular LoggerService', () => {
 
   it('runs without the desktop bridge', async () => {
     available.mockReturnValue(false);
-    logger.warn('Agent cannot respond in its current state.');
+    logger.warn('agent.invalid_state');
     await vi.runAllTimersAsync();
     expect(invoke).not.toHaveBeenCalled();
   });

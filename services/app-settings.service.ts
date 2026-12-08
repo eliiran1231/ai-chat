@@ -76,7 +76,7 @@ export class AppSettingsService {
       const code = isRecord(error) ? error['code'] : undefined;
 
       if (code !== 'ENOENT') {
-        loggerService.error('Failed to load app settings. Using defaults.', error, { operation: 'load' });
+        loggerService.error('settings.load_failed', error, { operation: 'load' });
       }
 
       this.generalSettings = { ...DEFAULT_GENERAL_SETTINGS };
@@ -95,7 +95,7 @@ export class AppSettingsService {
         await this.save();
         return this.getGeneralSettings();
       } catch (error) {
-        loggerService.error('Failed to persist app settings.', error, { operation: 'write' });
+        loggerService.error('settings.save_failed', error, { operation: 'write' });
         throw error;
       }
     });

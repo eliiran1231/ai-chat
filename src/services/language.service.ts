@@ -54,7 +54,7 @@ export class LanguageService {
       }
       await this.selectLanguage(localStorage.getItem('ai-chat-language') ?? 'en');
     } catch (error) {
-      this.logger.error('Could not load language files.', error);
+      this.logger.error('ui.language_failed', error);
       await this.selectLanguage('en');
     } finally { this.isLoading.set(false); }
   }

@@ -184,7 +184,7 @@ export class SqliteProvider implements ChatProvider {
       const { index, chat, error } = await Promise.race(pending.values());
       pending.delete(index);
       if (chat) yield chat;
-      else this.logger.error('Failed to load chats.', error, { operation: 'load' });
+      else this.logger.error('ui.chats_load_failed', error, { operation: 'load' });
     }
   }
 
@@ -231,7 +231,7 @@ export class SqliteProvider implements ChatProvider {
       supporterRecord.name,
       supporterRecord.expects,
       context,
-      this.logger,
+      this.injector,
     );
     const manager = new SqliteManager(this.injector, this);
     const chat = new Chat(record.id, record.name, supporter, manager, {
@@ -263,7 +263,7 @@ export class SqliteProvider implements ChatProvider {
           agentName: agent.name,
         });
       } catch (error) {
-        this.logger.error('Agent handoff failed.', error, { agent: agent.loggingName });
+        this.logger.error('agent.handoff_failed', error, { agent: agent.loggingName });
         throw error;
       }
     });

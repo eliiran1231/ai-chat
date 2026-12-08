@@ -93,7 +93,7 @@ describe('ServerAuthenticationService', () => {
 
     await service.logout();
 
-    expect(warning).toHaveBeenCalledWith('Server session revocation failed.', { statusCode: 503 });
+    expect(warning).toHaveBeenCalledWith('auth.logout_failed', { statusCode: 503 });
     expect(service.hasSession()).toBe(false);
   });
 });

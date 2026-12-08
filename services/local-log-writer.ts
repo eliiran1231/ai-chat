@@ -1,8 +1,10 @@
 ﻿import { appendFile, mkdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const MAX_PENDING = 1024;
 const WRITE_BATCH_SIZE = 64;
+const WRITE_RETRY_DELAY_MS = 100;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const ARCHIVES = 4;
 
@@ -10,7 +12,7 @@ export class LocalLogWriter {
   private readonly pending: string[] = [];
   private draining?: Promise<void>;
   private size?: number;
-  private lastWarning = -Infinity;
+  private readonly lastWarnings = new Map<string, number>();
 
   constructor(
     private readonly directory: string,
@@ -18,6 +20,7 @@ export class LocalLogWriter {
   ) {}
 
   write(line: string): void {
+    if (Buffer.byteLength(line) > this.maxFileBytes) return;
     if (this.pending.length >= MAX_PENDING) {
       this.warn('Local logging queue full. Records dropped.');
       return;
@@ -32,47 +35,57 @@ export class LocalLogWriter {
   }
 
   private async drain(): Promise<void> {
+    let retrying = false;
+    let limit = 0;
     while (this.pending.length) {
-      const batch = this.pending.splice(0, WRITE_BATCH_SIZE);
+      if (!retrying) limit = Math.min(this.pending.length, WRITE_BATCH_SIZE);
+      let count = limit;
       try {
-        await this.appendBatch(batch);
+        const size = await this.prepareFile();
+        let chunk = '';
+        let chunkSize = 0;
+        count = 0;
+        for (const line of this.pending.slice(0, limit)) {
+          const length = Buffer.byteLength(line);
+          if (size + chunkSize + length > this.maxFileBytes) break;
+          chunk += line;
+          chunkSize += length;
+          count++;
+        }
+        await appendFile(this.file(0), chunk, { mode: 0o600 });
+        this.size = size + chunkSize;
       } catch {
         this.size = undefined;
-        this.warn('Failed to write local application logs.');
+        if (!retrying) {
+          limit = count;
+          retrying = true;
+          await delay(WRITE_RETRY_DELAY_MS);
+          continue;
+        }
+        this.warn('Failed to write local application logs after retry. Records dropped.');
       }
+      this.pending.splice(0, count);
+      retrying = false;
     }
     this.draining = undefined;
   }
 
-  private async appendBatch(batch: string[]): Promise<void> {
-    const active = this.file(0);
+  private async prepareFile(): Promise<number> {
     if (this.size === undefined) {
       await mkdir(this.directory, { recursive: true, mode: 0o700 });
       try {
-        this.size = (await stat(active)).size;
+        this.size = (await stat(this.file(0))).size;
       } catch (error) {
         if (!missingFile(error)) throw error;
         this.size = 0;
       }
     }
 
-    let chunk = '';
-    let chunkSize = 0;
-    for (const line of batch) {
-      const length = Buffer.byteLength(line);
-      if (length > this.maxFileBytes) continue;
-      if (this.size + chunkSize + length > this.maxFileBytes) {
-        if (chunk) await appendFile(active, chunk, { mode: 0o600 });
-        await this.rotate();
-        this.size = 0;
-        chunk = '';
-        chunkSize = 0;
-      }
-      chunk += line;
-      chunkSize += length;
+    if (this.size + Buffer.byteLength(this.pending[0]) > this.maxFileBytes) {
+      await this.rotate();
+      this.size = 0;
     }
-    if (chunk) await appendFile(active, chunk, { mode: 0o600 });
-    this.size += chunkSize;
+    return this.size;
   }
 
   private async rotate(): Promise<void> {
@@ -91,8 +104,9 @@ export class LocalLogWriter {
   }
 
   private warn(message: string): void {
-    if (Date.now() - this.lastWarning < 60_000) return;
-    this.lastWarning = Date.now();
+    const now = Date.now();
+    if (now - (this.lastWarnings.get(message) ?? -Infinity) < 60_000) return;
+    this.lastWarnings.set(message, now);
     console.warn(message);
   }
 }

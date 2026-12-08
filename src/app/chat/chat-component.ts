@@ -116,7 +116,7 @@ export class ChatComponent {
         });
       }
     } catch (error) {
-      this.logger.error('Failed to load older messages.', error);
+      this.logger.error('ui.chat_history_failed', error);
       throw error;
     } finally {
       this.isLoadingOlderMessages.set(false);
@@ -161,7 +161,7 @@ export class ChatComponent {
     this.attachmentPreview.set(undefined);
     if (preview.saving || preview.path) {
       await preview.chat.onFileCanceled(preview.path).catch((error) => {
-        this.logger.error('Attachment operation failed.', error, { operation: 'cancel' });
+        this.logger.error('ui.attachment_failed', error, { operation: 'cancel' });
       });
     }
   }
@@ -170,13 +170,13 @@ export class ChatComponent {
     const preview = this.attachmentPreview();
     this.attachmentPreview.set(undefined);
     void preview?.chat.onFileSubmited(file).catch((error) => {
-      this.logger.error('Attachment operation failed.', error, { operation: 'save' });
+      this.logger.error('ui.attachment_failed', error, { operation: 'save' });
       throw error;
     });
   }
 
   async openPreviewPage(file: File): Promise<void> {
-    this.logger.info('Attachment selected.', { sizeBytes: file.size });
+    this.logger.info('ui.attachment_selected', { sizeBytes: file.size });
     void this.cancelPreview();
     const chat = this.chat();
     const preview: AttachmentPreview = { file, chat, saving: true };
@@ -189,12 +189,12 @@ export class ChatComponent {
       } else if (path) {
         // Cancellation can reach Electron before the renderer finishes reading the file.
         await chat.onFileCanceled(path).catch((error) => {
-          this.logger.error('Attachment operation failed.', error, { operation: 'cancel' });
+          this.logger.error('ui.attachment_failed', error, { operation: 'cancel' });
         });
       }
     } catch (error) {
       if (this.attachmentPreview() === preview) {
-        this.logger.error('Attachment operation failed.', error, { operation: 'save' });
+        this.logger.error('ui.attachment_failed', error, { operation: 'save' });
       }
     } finally {
       preview.saving = false;

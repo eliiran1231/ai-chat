@@ -30,7 +30,7 @@ export class AiAgent extends Agent {
     super.respond(context);
     const lastMessage = this.chat.messages().at(-1) as Message;
     const response = await firstValueFrom(this.aiService.sendMessage(lastMessage.value())).catch((error: unknown) => {
-      this.logger?.error("AI provider request failed.", error, context);
+      this.logger?.error("agent.provider_failed", error, context);
       throw error;
     });
 
@@ -46,7 +46,7 @@ export class AiAgent extends Agent {
       });
       if (!await this.supporter.sendMessage(aiMessage)) throw new Error("AI response could not be saved.");
     } catch (error) {
-      this.logger?.error("AI response processing failed.", error, context);
+      this.logger?.error("agent.response_failed", error, context);
       throw error;
     }
   }

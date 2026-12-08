@@ -32,9 +32,9 @@ export class DbService {
 
     try {
       await this.openDatabase();
-      loggerService.info('Database initialized.');
+      loggerService.info('database.initialized');
     } catch (error) {
-      loggerService.error('Database initialization failed.', error);
+      loggerService.error('database.init_failed', error);
       throw error;
     }
   }
@@ -46,7 +46,7 @@ export class DbService {
         dbFilename: path.join(app.getPath('userData'), 'ai-chat-powersync.sqlite'),
         openWorker: (_filename, options) => {
           const worker = new Worker(new URL('./powersync.worker.js', import.meta.url), options);
-          worker.on('error', (error) => loggerService.error('PowerSync database worker failed.', error));
+          worker.on('error', (error) => loggerService.error('database.worker_failed', error));
           return worker;
         },
       },
@@ -72,7 +72,7 @@ export class DbService {
     this.setSyncState({ kind: 'connecting', connected: false });
     const connector = new PowerSyncConnector(this.authentication, (upload) => {
       if (Boolean(this.blockedUpload) !== Boolean(upload)) {
-        loggerService.info('PowerSync upload blocked state changed.', { blocked: Boolean(upload) });
+        loggerService.info('sync.upload_blocked', { blocked: Boolean(upload) });
       }
       this.blockedUpload = upload;
       if (upload) {
@@ -89,7 +89,7 @@ export class DbService {
         connected: false,
         error: message,
       });
-      loggerService.error('PowerSync connection failed. Continuing with local data.', error);
+      loggerService.error('sync.connect_failed', error);
     });
   }
 
@@ -110,7 +110,7 @@ export class DbService {
           connected: false,
         });
       }
-      loggerService.warn('PowerSync initial sync unavailable. Starting offline.');
+      loggerService.warn('sync.initial_unavailable');
       return false;
     } finally {
       clearTimeout(timeout);
@@ -131,7 +131,7 @@ export class DbService {
     if (!this.database) return;
     await this.database.disconnectAndClear();
     this.syncStarted = false;
-    if (this.blockedUpload) loggerService.info('PowerSync upload blocked state changed.', { blocked: false });
+    if (this.blockedUpload) loggerService.info('sync.upload_blocked', { blocked: false });
     this.blockedUpload = undefined;
     this.setSyncState({ kind: 'local-only', connected: false });
   }
@@ -151,7 +151,7 @@ export class DbService {
     try {
       return JSON.parse(value);
     } catch (error) {
-      loggerService.error('Invalid persisted database field.', error, { field });
+      loggerService.error('database.invalid_data', error, { field });
       return undefined;
     }
   }
@@ -204,8 +204,8 @@ export class DbService {
   private setSyncState(state: SyncState): void {
     if (state.kind !== this.syncState.kind || state.connected !== this.syncState.connected) {
       const context = { previousState: this.syncState.kind, state: state.kind, connected: state.connected };
-      if (state.kind === 'error') loggerService.warn('PowerSync state changed.', context);
-      else loggerService.info('PowerSync state changed.', context);
+      if (state.kind === 'error') loggerService.warn('sync.state_changed', context);
+      else loggerService.info('sync.state_changed', context);
     }
     this.syncState = state;
     for (const listener of this.syncStateListeners) listener(state);

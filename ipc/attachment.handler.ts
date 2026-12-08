@@ -11,7 +11,7 @@ export function registerAttachmentHandlers(): void {
     FILE_CHANNELS.save,
     withIpcErrorHandling((_event, request: SaveAttachmentRequest) =>
       attachmentService.saveAttachment(request.chatId, request.attachmentId, request.name, request.bytes),
-      'Attachment IPC failed.',
+      'ipc.attachment_failed',
     ),
   );
 
@@ -19,20 +19,20 @@ export function registerAttachmentHandlers(): void {
     FILE_CHANNELS.cancel,
     withIpcErrorHandling((_event, request: CancelFileRequest) =>
       attachmentService.cancelAttachment(request.chatId, request.attachmentID),
-      'Attachment IPC failed.',
+      'ipc.attachment_failed',
     ),
   );
 
   ipcMain.handle(
     FILE_CHANNELS.list,
-    withIpcErrorHandling((_event, chatId: string) => attachmentService.listAttachments(chatId), 'Attachment IPC failed.'),
+    withIpcErrorHandling((_event, chatId: string) => attachmentService.listAttachments(chatId), 'ipc.attachment_failed'),
   );
 
   ipcMain.handle(
     FILE_CHANNELS.read,
     withIpcErrorHandling((_event, request: ReadAttachmentRequest) =>
       attachmentService.readAttachment(request.chatId, request.attachmentID, request.offset),
-      'Attachment IPC failed.',
+      'ipc.attachment_failed',
     ),
   );
 }

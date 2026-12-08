@@ -77,18 +77,17 @@ export class Agent {
     }
 
     respond(context?: LogAttributes): void | Promise<void> {
-        this.lastMessage = this.chat.messages().at(-1);
-        if (!this.lastMessage) {
-            this.logger?.warn("Agent cannot respond in its current state.", context);
-            throw new Error("respond was called but there is nothing to respond to");
+        const lastMessage = this.chat.messages().at(-1);
+        this.lastMessage = lastMessage;
+        if (!lastMessage || lastMessage.from()?.type === "supporter") {
+            this.logger?.warn("agent.invalid_state", context);
+            throw new Error(lastMessage
+                ? "respond was called but there is nothing to respond to. the last message is from the agent"
+                : "respond was called but there is nothing to respond to");
         }
-        else if (this.lastMessage.from()?.type == "supporter") {
-            this.logger?.warn("Agent cannot respond in its current state.", context);
-            throw new Error("respond was called but there is nothing to respond to. the last message is from the agent");
-        }
-        this.lastMessage.status.set(MessageStatus.Read);
-        if (this.lastQuestion && this.lastMessage instanceof Answer && !this.lastQuestion?.isAnswerValid(this.lastMessage)) {
-            this.onInvalidAnswer(this.lastMessage, this.lastQuestion);
+        lastMessage.status.set(MessageStatus.Read);
+        if (this.lastQuestion && lastMessage instanceof Answer && !this.lastQuestion.isAnswerValid(lastMessage)) {
+            this.onInvalidAnswer(lastMessage, this.lastQuestion);
         }
     }
 
@@ -138,7 +137,7 @@ export class Agent {
         try {
             newAgent = this.agentService.getAgentByClass(sender.senderClass);
         } catch (error) {
-            this.logger?.error("Agent handoff failed.", error, { previousAgent: this.loggingName });
+            this.logger?.error("agent.handoff_failed", error, { previousAgent: this.loggingName });
             throw error;
         }
         await this.supporter.setAgent(newAgent);

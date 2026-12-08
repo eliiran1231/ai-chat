@@ -186,7 +186,7 @@ describe('attachment files', () => {
 
     await expect(service.saveAttachment(chatId, attachmentID, 'file.txt', new Uint8Array([1])))
       .rejects.toBe(writeError);
-    expect(log).toHaveBeenNthCalledWith(1, 'Attachment save failed.', writeError, { operation: 'write' });
-    expect(log).toHaveBeenNthCalledWith(2, 'Attachment cleanup failed.', cleanupError, { operation: 'delete' });
+    expect(log).toHaveBeenNthCalledWith(1, 'attachment.save_failed', writeError, { operation: 'write' });
+    expect(log).toHaveBeenNthCalledWith(2, 'attachment.delete_failed', cleanupError, { operation: 'delete' });
   });
 });

@@ -30,7 +30,7 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock();
 function showMainWindow(): void {
   if (!mainWindow || mainWindow.isDestroyed()) {
     void createWindow().catch((error) => {
-      loggerService.error('Main window failed to open.', error);
+      loggerService.error('window.failed', error);
     });
     return;
   }
@@ -135,7 +135,7 @@ async function createWindow(): Promise<void> {
   setTrustedIpcSender(win.webContents);
   win.webContents.on('render-process-gone', (_event, details) => {
     if (!isQuitting && details.reason !== 'clean-exit') {
-      loggerService.error('Main window renderer exited unexpectedly.');
+      loggerService.error('window.renderer_gone');
     }
   });
 
@@ -178,7 +178,7 @@ async function createWindow(): Promise<void> {
 
   try {
     await win.loadURL(rendererEntryUrl);
-    loggerService.info('Main window created.');
+    loggerService.info('window.created');
   } catch (error) {
     if (!win.isDestroyed()) win.destroy();
     throw error;
@@ -186,7 +186,7 @@ async function createWindow(): Promise<void> {
 }
 
 function bootstrap(): void {
-  const monitoringReady = loggerService.initialize({
+  const loggingReady = loggerService.initialize({
     userData: app.getPath('userData'),
     version: app.getVersion(),
     environment: app.isPackaged ? 'production' : 'development',
@@ -205,9 +205,9 @@ function bootstrap(): void {
   });
 
   const startup = app.whenReady().then(async () => {
-    await monitoringReady;
+    await loggingReady;
     if (isQuitting) return;
-    loggerService.info('Application started.');
+    loggerService.info('app.started');
     authenticationService.initialize();
     await dbService.initialize();
     if (isQuitting) return;
@@ -227,7 +227,7 @@ function bootstrap(): void {
     try {
       await createWindow();
     } catch (error) {
-      loggerService.error('Main window failed to open.', error);
+      loggerService.error('window.failed', error);
       throw error;
     }
     if (isQuitting) return;
@@ -238,7 +238,7 @@ function bootstrap(): void {
     });
   });
   void startup.catch((error) => {
-    loggerService.error('Application startup failed.', error);
+    loggerService.error('app.startup_failed', error);
     if (!isQuitting) app.quit();
   });
 
@@ -248,13 +248,13 @@ function bootstrap(): void {
     if (quitFinished) return;
     event.preventDefault();
     shutdown ??= (async () => {
-      loggerService.info('Application is shutting down.');
+      loggerService.info('app.stopping');
       // Let pending initialization settle before closing the database.
       await startup.catch(() => {});
       try {
         await dbService.close();
       } catch (error) {
-        loggerService.error('Database shutdown failed.', error);
+        loggerService.error('database.close_failed', error);
       }
       await loggerService.shutdown();
     })().finally(() => {

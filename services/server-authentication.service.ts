@@ -36,7 +36,7 @@ export class ServerAuthenticationService implements AuthenticationService {
     if (this.initialized) return;
     this.initialized = true;
     this.restoreSession();
-    loggerService.info('Authentication initialized.', { authenticated: this.hasSession() });
+    loggerService.info('auth.initialized', { authenticated: this.hasSession() });
   }
 
   register(details: RegistrationDetails): Promise<AuthUser> {
@@ -46,10 +46,10 @@ export class ServerAuthenticationService implements AuthenticationService {
   async login(credentials: AuthCredentials): Promise<AuthUser> {
     try {
       const user = await this.createSession('/api/auth/login', credentials);
-      loggerService.info('Login succeeded.', { authenticated: true });
+      loggerService.info('auth.login', { authenticated: true });
       return user;
     } catch (error) {
-      loggerService.error('Login failed.', error);
+      loggerService.error('auth.login_failed', error);
       throw error;
     }
   }
@@ -67,12 +67,12 @@ export class ServerAuthenticationService implements AuthenticationService {
           body: JSON.stringify({ refresh_token: refreshToken }),
         });
         if (!response.ok) {
-          loggerService.warn('Server session revocation failed.', { statusCode: response.status });
+          loggerService.warn('auth.logout_failed', { statusCode: response.status });
         }
       }
     } finally {
       this.clearSession();
-      loggerService.info('Session cleared during logout.', { authenticated: false });
+      loggerService.info('auth.logout', { authenticated: false });
     }
   }
 
@@ -92,7 +92,7 @@ export class ServerAuthenticationService implements AuthenticationService {
 
     this.refreshPromise ??= this.refreshAccessToken()
       .catch((error) => {
-        loggerService.error('Session token refresh failed.', error);
+        loggerService.error('auth.refresh_failed', error);
         throw error;
       })
       .finally(() => {
@@ -151,7 +151,7 @@ export class ServerAuthenticationService implements AuthenticationService {
       );
       this.user = stored.user;
     } catch (error) {
-      loggerService.error('Could not restore the authentication session.', error);
+      loggerService.error('auth.restore_failed', error);
       this.clearSession();
     }
   }
@@ -159,7 +159,7 @@ export class ServerAuthenticationService implements AuthenticationService {
   private persistSession(): void {
     if (!this.refreshToken || !this.user) return;
     if (!safeStorage.isEncryptionAvailable()) {
-      loggerService.warn('Secure credential storage is unavailable.');
+      loggerService.warn('auth.storage_unavailable');
       return;
     }
     const stored: StoredSession = {

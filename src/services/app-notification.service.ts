@@ -115,7 +115,7 @@ export class AppNotificationService {
     try {
       return await this.electronService.invoke<boolean>('system:shouldShowNotifications');
     } catch (error) {
-      this.logger.error('Could not determine the notification window state.', error);
+      this.logger.error('ui.notifications_failed', error);
       return document.visibilityState !== 'visible';
     }
   }

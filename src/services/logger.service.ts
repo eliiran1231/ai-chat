@@ -4,8 +4,8 @@ import {
   LOG_BATCH_CHANNEL,
   LOG_BATCH_LIMIT,
   type LogAttributes,
+  type LogEvent,
   type LogEntry,
-  type LogMessage,
   type LogSeverity,
 } from '../../shared/logging/log-entry';
 import { ElectronService } from './electron.service';
@@ -21,25 +21,25 @@ export class LoggerService {
   private scheduled?: ReturnType<typeof setTimeout>;
   private sending = false;
 
-  debug(message: LogMessage, context?: LogAttributes): void {
-    this.enqueue('DEBUG', message, context);
+  debug(event: LogEvent, context?: LogAttributes): void {
+    this.enqueue('DEBUG', event, context);
   }
 
-  info(message: LogMessage, context?: LogAttributes): void {
-    this.enqueue('INFO', message, context);
+  info(event: LogEvent, context?: LogAttributes): void {
+    this.enqueue('INFO', event, context);
   }
 
-  warn(message: LogMessage, context?: LogAttributes): void {
-    this.enqueue('WARN', message, context);
+  warn(event: LogEvent, context?: LogAttributes): void {
+    this.enqueue('WARN', event, context);
   }
 
-  error(message: LogMessage, error?: unknown, context?: LogAttributes): void {
-    this.enqueue('ERROR', message, context, error);
+  error(event: LogEvent, error?: unknown, context?: LogAttributes): void {
+    this.enqueue('ERROR', event, context, error);
   }
 
-  private enqueue(severity: LogSeverity, message: LogMessage, context?: LogAttributes, error?: unknown): void {
+  private enqueue(severity: LogSeverity, event: LogEvent, context?: LogAttributes, error?: unknown): void {
     if (this.pending.length >= QUEUE_LIMIT || !this.electron.isElectronAvailable?.()) return;
-    const entry = createLogEntry(severity, message, context, error);
+    const entry = createLogEntry(severity, event, context, error);
     if (!entry) return;
     this.pending.push(entry);
     this.schedule();
@@ -80,6 +80,6 @@ export class LoggingErrorHandler implements ErrorHandler {
   private readonly logger = inject(LoggerService);
 
   handleError(error: unknown): void {
-    this.logger.error('Unhandled Angular application error.', error);
+    this.logger.error('ui.unhandled_error', error);
   }
 }

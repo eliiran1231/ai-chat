@@ -51,6 +51,6 @@ describe('SqliteMessagesSource sender hydration', () => {
     const source = new SqliteMessagesSource(chat, db, async () => true, agents, { warn } as unknown as LoggerService);
 
     await expect(source.loadChunk()).resolves.toHaveLength(1);
-    expect(warn).toHaveBeenCalledExactlyOnceWith('Unknown persisted validator spec ignored.');
+    expect(warn).toHaveBeenCalledExactlyOnceWith('ui.validator_invalid');
   });
 });

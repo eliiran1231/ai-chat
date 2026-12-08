@@ -27,7 +27,7 @@ export class AppInfoService {
     try {
       this.loadedVersion.set(await this.electronService.invoke<string>('system:getAppVersion'));
     } catch (error) {
-      this.logger.error('Could not load application version.', error);
+      this.logger.error('ui.app_info_failed', error);
     }
   }
 }

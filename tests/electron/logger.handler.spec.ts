@@ -41,9 +41,8 @@ describe('logging IPC', () => {
     expect(write).toHaveBeenCalledExactlyOnceWith(batch);
   });
 
-  it('rejects malformed, oversized or unexpected data without writing or configuring anything', async () => {
+  it('rejects malformed, oversized or unexpected data without writing', async () => {
     const write = vi.spyOn(loggerService, 'writeRendererBatch');
-    const reload = vi.spyOn(loggerService, 'reloadMonitoringConfig');
     const circular = { ...entry, attributes: { agent: {} } };
     circular.attributes.agent = circular;
     for (const input of [
@@ -67,6 +66,5 @@ describe('logging IPC', () => {
     await expect(invoke(event, [entry], { endpoint: 'http://example.com' }))
       .rejects.toThrow('Invalid logging batch.');
     expect(write).not.toHaveBeenCalled();
-    expect(reload).not.toHaveBeenCalled();
   });
 });

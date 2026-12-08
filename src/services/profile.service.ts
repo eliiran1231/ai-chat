@@ -73,7 +73,7 @@ export class ProfileService {
     try {
       this.basicInfo.set(await this.electronService.invoke<BasicInfo>('system:getBasicInfo'));
     } catch (error) {
-      this.logger.error('Profile operation failed.', error, { operation: 'load' });
+      this.logger.error('ui.profile_failed', error, { operation: 'load' });
     }
 
     return this.basicInfo();
@@ -89,7 +89,7 @@ export class ProfileService {
       this.profilePhotoUrl.set(dataUrl);
       localStorage.setItem(PROFILE_PHOTO_STORAGE_KEY, dataUrl);
     } catch (error) {
-      this.logger.error('Profile operation failed.', error, { operation: 'save' });
+      this.logger.error('ui.profile_failed', error, { operation: 'save' });
     }
   }
 

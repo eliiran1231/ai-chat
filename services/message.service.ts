@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { messages, type MessageRow } from './drizzle-schema.js';
 import { attachmentService } from './attachment.service.js';
+import { loggerService } from './logger.service.js';
 
 type Uuid = string;
 type AnswerSelectionMode = 'single' | 'multiple';
@@ -81,7 +82,7 @@ function parseAttachmentColumn(db: DbService, row: Pick<MessageRow, 'id' | 'atta
   if (parsedValue === undefined) return undefined;
   if (isAttachmentPayload(parsedValue)) return parsedValue;
 
-  loggerService.warn('Invalid persisted database field.', { field: 'attachment' });
+  loggerService.warn('database.invalid_data', { field: 'attachment' });
   return undefined;
 }
 
@@ -96,7 +97,7 @@ async function deleteMessageAttachment(
     if (!attachment) return;
     await attachmentService.cancelAttachment(row.chatId, path.basename(path.dirname(attachment.url)));
   } catch (error) {
-    loggerService.error('Attachment cleanup failed.', error, { operation: 'delete' });
+    loggerService.error('attachment.delete_failed', error, { operation: 'delete' });
   }
 }
 
@@ -268,7 +269,7 @@ export class MessageService {
         return { type: 'supporter', agentName: sender['agentName'] as string | undefined };
       }
     }
-    if (sender !== undefined) loggerService.warn('Invalid persisted database field.', { field: 'sender' });
+    if (sender !== undefined) loggerService.warn('database.invalid_data', { field: 'sender' });
     return undefined;
   }
 
@@ -276,7 +277,7 @@ export class MessageService {
     if (value === 'single' || value === 'multiple') return value;
     if (!value) return undefined;
 
-    loggerService.warn('Invalid persisted database field.', { field: 'answer_selection_mode' });
+    loggerService.warn('database.invalid_data', { field: 'answer_selection_mode' });
     return undefined;
   }
 
@@ -290,10 +291,9 @@ export class MessageService {
       return parsedValue;
     }
 
-    loggerService.warn('Invalid persisted database field.', { field: 'possible_answers' });
+    loggerService.warn('database.invalid_data', { field: 'possible_answers' });
     return undefined;
   }
 }
 
 export const messageService = new MessageService(dbService);
-import { loggerService } from './logger.service.js';

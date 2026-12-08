@@ -43,7 +43,7 @@ export class AppSettingsService {
       });
       this.generalSettings.update((currentSettings) => ({ ...currentSettings, [key]: settings[key] }));
     } catch (error) {
-      this.logger.error('Application settings request failed.', error, { operation: 'update' });
+      this.logger.error('ui.settings_failed', error, { operation: 'update' });
       this.generalSettings.update((currentSettings) =>
         currentSettings[key] === value ? { ...currentSettings, [key]: previousSettings[key] } : currentSettings,
       );
@@ -63,7 +63,7 @@ export class AppSettingsService {
       const settings = await this.electronService.invoke<GeneralSettings>('settings:resetGeneral');
       this.generalSettings.set(settings);
     } catch (error) {
-      this.logger.error('Application settings request failed.', error, { operation: 'reset' });
+      this.logger.error('ui.settings_failed', error, { operation: 'reset' });
       this.generalSettings.set(previousSettings);
     }
   }
@@ -77,7 +77,7 @@ export class AppSettingsService {
       const settings = await this.electronService.invoke<GeneralSettings>('settings:getGeneral');
       this.generalSettings.set(settings);
     } catch (error) {
-      this.logger.error('Application settings request failed.', error, { operation: 'load' });
+      this.logger.error('ui.settings_failed', error, { operation: 'load' });
     }
   }
 }

@@ -1,4 +1,4 @@
-﻿import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+﻿import { appendFile, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +6,8 @@ import { createLogEntry, normalizeLogError } from '../../shared/logging/log-entr
 import { LocalLogWriter } from '../../services/local-log-writer.ts';
 import { LoggerService, type LogRecord } from '../../services/logger.service.ts';
 import { loadMonitoringConfig, parseMonitoringConfig } from '../../services/monitoring-config.ts';
+
+vi.mock('node:fs/promises', { spy: true });
 
 describe('structured logging', () => {
   let directory: string;
@@ -26,11 +28,11 @@ describe('structured logging', () => {
     const configPath = join(directory, 'values.json');
     await writeFile(configPath, '{"logging":false}');
     await logger.initialize({ userData: directory, configPath, version: '1.2.3', environment: 'test' });
-    logger.debug('Application started.');
-    logger.info('Attachment saved.', { operation: 'save', sizeBytes: 123 });
-    logger.warn('Invalid persisted database field.', { field: 'sender' });
-    logger.error('Database initialization failed.', new TypeError('secret=ABC123'));
-    const rendererEntry = createLogEntry('INFO', 'Agent execution completed.', {
+    logger.debug('app.started');
+    logger.info('attachment.saved', { operation: 'save', sizeBytes: 123 });
+    logger.warn('database.invalid_data', { field: 'sender' });
+    logger.error('database.init_failed', new TypeError('secret=ABC123'));
+    const rendererEntry = createLogEntry('INFO', 'agent.completed', {
       agent: 'AiAgent',
       durationMs: 12,
       correlationId: 'f9c535b9-9100-4d73-9e03-813d1035f2a8',
@@ -59,7 +61,7 @@ describe('structured logging', () => {
 
     const next = new LoggerService();
     await next.initialize({ userData: directory, configPath, version: '1.2.3', environment: 'test' });
-    next.info('Application started.');
+    next.info('app.started');
     await next.shutdown();
     const newest = JSON.parse((await readFile(file, 'utf8')).trim().split('\n').at(-1)!);
     expect(newest.sessionId).not.toBe(records[0].sessionId);
@@ -71,7 +73,7 @@ describe('structured logging', () => {
     Object.defineProperty(context, 'durationMs', { get: () => { throw new Error('getter'); } });
     const error = new TypeError('PRIVATE_PROMPT');
     error.stack = 'TypeError: PRIVATE_PROMPT\n    at example (C:/Users/example/private.csv:24:6)';
-    expect(createLogEntry('ERROR', 'Failed to load chats.', context as never, error)).toEqual({
+    expect(createLogEntry('ERROR', 'ui.chats_load_failed', context as never, error)).toEqual({
       event: 'ui.chats_load_failed',
       severity: 'ERROR',
       attributes: { operation: 'read' },
@@ -86,7 +88,7 @@ describe('structured logging', () => {
       message: 'Operation threw a non-Error value.',
     });
     class ApplicationObject { operation = 'read'; }
-    expect(createLogEntry('INFO', 'Application started.', new ApplicationObject() as never)?.attributes).toEqual({});
+    expect(createLogEntry('INFO', 'app.started', new ApplicationObject() as never)?.attributes).toEqual({});
     expect(createLogEntry('INFO', 'arbitrary message' as never)).toBeUndefined();
   });
 
@@ -118,14 +120,28 @@ describe('structured logging', () => {
     const writer = new LocalLogWriter(file);
     writer.write('{}\n');
     await expect(writer.flush()).resolves.toBeUndefined();
-    expect(warn).toHaveBeenCalledExactlyOnceWith('Failed to write local application logs.');
+    expect(warn).toHaveBeenCalledExactlyOnceWith('Failed to write local application logs after retry. Records dropped.');
+  });
+
+  it('retries a failed append and preserves record order across rotation', async () => {
+    vi.mocked(appendFile).mockRejectedValueOnce(new Error('temporary filesystem failure'));
+    const writer = new LocalLogWriter(directory, 10);
+    writer.write('{"id":1}\n');
+    writer.write('{"id":2}\n');
+    writer.write('{"id":3}\n');
+    await writer.flush();
+
+    expect(appendFile).toHaveBeenCalledTimes(4);
+    await expect(readFile(join(directory, 'application.2.jsonl'), 'utf8')).resolves.toBe('{"id":1}\n');
+    await expect(readFile(join(directory, 'application.1.jsonl'), 'utf8')).resolves.toBe('{"id":2}\n');
+    await expect(readFile(join(directory, 'application.jsonl'), 'utf8')).resolves.toBe('{"id":3}\n');
   });
 
   it('reports invalid config once locally and continues writing', async () => {
     const configPath = join(directory, 'missing.json');
     await logger.initialize({ userData: directory, configPath, version: '1', environment: 'test' });
-    await logger.reloadMonitoringConfig();
-    logger.info('Application started.');
+    await logger.initialize({ userData: directory, configPath, version: '1', environment: 'test' });
+    logger.info('app.started');
     await logger.shutdown();
     const contents = await readFile(join(directory, 'logs', 'application.jsonl'), 'utf8');
     expect(contents.match(/logging\.invalid_config/g)).toHaveLength(1);

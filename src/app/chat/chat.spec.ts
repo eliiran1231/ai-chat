@@ -308,7 +308,7 @@ describe('ChatComponent', () => {
 
       const sendButton = fixture.nativeElement.querySelector('.send-button') as HTMLButtonElement;
       expect(sendButton.disabled).toBe(true);
-      expect(logError).toHaveBeenCalledWith('Attachment operation failed.', error, { operation: 'save' });
+      expect(logError).toHaveBeenCalledWith('ui.attachment_failed', error, { operation: 'save' });
     } finally {
       logError.mockRestore();
     }

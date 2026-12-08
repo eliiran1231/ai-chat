@@ -61,7 +61,7 @@ export class ChatService {
         try {
           for await (const chat of provider.getChats()) this.addChat(chat);
         } catch (error) {
-          this.logger.error('Failed to load chats.', error, { operation: 'load' });
+          this.logger.error('ui.chats_load_failed', error, { operation: 'load' });
         }
       }));
       this.loaded = true;
@@ -170,7 +170,7 @@ export class ChatService {
     try {
       return await pending;
     } catch (error) {
-      this.logger.error('Failed to create a chat.', error);
+      this.logger.error('ui.chat_create_failed', error);
       throw error;
     } finally {
       this.isCreatingChat.set(false);

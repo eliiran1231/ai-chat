@@ -32,7 +32,7 @@ export class PowerSyncConnector implements PowerSyncBackendConnector {
       const credentials = (await response.json()) as TokenResponse;
       return { endpoint: credentials.powersync_url, token: credentials.token };
     } catch (error) {
-      loggerService.error('Could not obtain PowerSync credentials.', error);
+      loggerService.error('sync.credentials_failed', error);
       throw error;
     }
   }
@@ -41,7 +41,7 @@ export class PowerSyncConnector implements PowerSyncBackendConnector {
     try {
       await this.uploadNextTransaction(database);
     } catch (error) {
-      loggerService.error('PowerSync upload failed.', error);
+      loggerService.error('sync.upload_failed', error);
       throw error;
     }
   }

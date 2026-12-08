@@ -158,32 +158,6 @@ describe('OTLP HTTP logging', () => {
     expect(count).toBe(EXPORT_QUEUE_LIMIT + EXPORT_BATCH_LIMIT);
   });
 
-  it('switches endpoints serially and disables export while continuing local logging', async () => {
-    let oldFinished = false;
-    const old = await receiver((response) => {
-      setTimeout(() => { oldFinished = true; response.end(); }, 70);
-    });
-    const next = await receiver((response) => response.end());
-    await configure(old.endpoint);
-    await logger.initialize({ userData: directory, configPath, version: '1', environment: 'test' });
-    logger.info('Application started.');
-    await configure(next.endpoint);
-    await Promise.all([logger.reloadMonitoringConfig(), logger.reloadMonitoringConfig()]);
-    expect(oldFinished).toBe(true);
-
-    logger.info('Main window created.');
-    await configure(next.endpoint, false);
-    await logger.reloadMonitoringConfig();
-    logger.info('Application is shutting down.');
-    await logger.shutdown();
-    expect(old.requests).toHaveLength(1);
-    expect(next.requests).toHaveLength(1);
-    expect(old.requests[0].body.toString()).toContain('app.started');
-    expect(next.requests[0].body.toString()).toContain('window.created');
-    const local = await readFile(join(directory, 'logs', 'application.jsonl'), 'utf8');
-    expect(local).toContain('app.stopping');
-  });
-
   it('reports failed exports through local logs only', async () => {
     const target = await receiver((response) => {
       response.statusCode = 400;
@@ -191,7 +165,7 @@ describe('OTLP HTTP logging', () => {
     });
     await configure(target.endpoint);
     await logger.initialize({ userData: directory, configPath, version: '1', environment: 'test' });
-    logger.info('Application started.');
+    logger.info('app.started');
     await logger.shutdown();
 
     expect(target.requests).toHaveLength(1);
@@ -200,17 +174,22 @@ describe('OTLP HTTP logging', () => {
     expect(local).not.toContain('private response');
   });
 
-  it('picks up developer edits without an explicit reload or restart', async () => {
+  it('keeps the startup configuration for the lifetime of the logger', async () => {
     const target = await receiver((response) => response.end());
     await configure(target.endpoint, false);
-    await logger.initialize({ userData: directory, configPath, version: '1', environment: 'test' });
-    const reload = vi.spyOn(logger, 'reloadMonitoringConfig');
+    const options = { userData: directory, configPath, version: '1', environment: 'test' };
+    await logger.initialize(options);
     await configure(target.endpoint);
-    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce(), { timeout: 3000 });
-    await reload.mock.results[0].value;
+    await logger.initialize(options);
+    logger.info('app.started');
+    await logger.shutdown();
+    expect(target.requests).toHaveLength(0);
 
-    logger.info('Application started.');
-    await vi.waitFor(() => expect(target.requests).toHaveLength(1));
+    logger = new LoggerService();
+    await logger.initialize(options);
+    logger.info('app.started');
+    await logger.shutdown();
+    expect(target.requests).toHaveLength(1);
   });
 
   it('rejects ambient exporter headers before creating the transport', () => {

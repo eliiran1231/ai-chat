@@ -99,7 +99,7 @@ export class DisplaySettingsService {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
     } catch (error) {
-      this.logger.error('Could not save local preferences.', error, { operation: 'save' });
+      this.logger.error('ui.preferences_failed', error, { operation: 'save' });
     }
   }
 
