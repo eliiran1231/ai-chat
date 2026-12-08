@@ -231,7 +231,6 @@ export class SqliteProvider implements ChatProvider {
       supporterRecord.name,
       supporterRecord.expects,
       context,
-      this.injector,
     );
     const manager = new SqliteManager(this.injector, this);
     const chat = new Chat(record.id, record.name, supporter, manager, {
@@ -263,7 +262,7 @@ export class SqliteProvider implements ChatProvider {
           agentName: agent.name,
         });
       } catch (error) {
-        this.logger.error('agent.handoff_failed', error, { agent: agent.loggingName });
+        this.logger.error('ui.chat_operation_failed', error, { operation: 'update' });
         throw error;
       }
     });

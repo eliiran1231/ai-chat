@@ -1,6 +1,8 @@
 {
-  "logging": false,
-  "endpoint": "",
-  "exportIntervalMs": 2000,
-  "exportTimeoutMs": 3000
+  "logging": {
+    "enabled": false,
+    "endpoint": "",
+    "exportIntervalMs": 2000,
+    "exportTimeoutMs": 3000
+  }
 }

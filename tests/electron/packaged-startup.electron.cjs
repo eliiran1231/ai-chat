@@ -58,8 +58,8 @@ async function run() {
   checks.push('packaged main module imported, renderer content loaded, preload API exposed');
 
   phase = 'logging';
-  const monitoringConfig = path.join(process.resourcesPath, 'monitoring', 'values.json');
-  assert.equal(typeof JSON.parse(await fs.readFile(monitoringConfig, 'utf8')).logging, 'boolean');
+  const values = require(path.join(archive, 'shared/environments/dev/values.json'));
+  assert.equal(typeof values.logging.enabled, 'boolean');
   assert.equal(typeof (await importApp('services/otlp-logs.js')).OtlpLogs, 'function');
   await invoke('logging:writeBatch', [{
     event: 'agent.started', severity: 'INFO', attributes: { agent: 'MockAgent' },
@@ -75,7 +75,7 @@ async function run() {
   }
   assert(records.some(record => record.event === 'app.started' && record.environment === 'production'));
   assert(records.some(record => record.event === 'agent.started' && record.source === 'angular.agent'));
-  checks.push('monitoring resource, OTLP exporter import, and renderer logs through the preload bridge');
+  checks.push('packaged logging configuration, OTLP exporter import, and renderer logs through the preload bridge');
 
   phase = 'IPC';
   assert.equal(await invoke('system:getAppVersion'), app.getVersion());

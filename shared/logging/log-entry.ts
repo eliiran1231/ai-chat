@@ -17,7 +17,6 @@ const events = {
   'ipc.auth_failed': ['Authentication IPC failed.', 'electron.ipc'],
   'ipc.sync_failed': ['Sync IPC failed.', 'electron.ipc'],
   'ipc.attachment_failed': ['Attachment IPC failed.', 'electron.ipc'],
-  'logging.invalid_config': ['Monitoring configuration is missing or invalid. Remote logging is disabled.', 'electron.logging'],
   'logging.export_init_failed': ['Could not initialize remote logging.', 'electron.logging'],
   'logging.export_failed': ['OTLP log export failed.', 'electron.logging'],
   'logging.export_stop_failed': ['Could not shut down remote logging cleanly.', 'electron.logging'],
@@ -63,11 +62,12 @@ const events = {
   'ui.notifications_failed': ['Could not determine the notification window state.', 'angular.notifications'],
   'ui.validator_invalid': ['Unknown persisted validator spec ignored.', 'angular.chat'],
   'agent.initialized': ['Agent initialized.', 'angular.agent'],
+  'agent.init_failed': ['Agent initialization failed.', 'angular.agent'],
+  'agent.destroyed': ['Agent destroyed.', 'angular.agent'],
+  'agent.destroy_failed': ['Agent cleanup failed.', 'angular.agent'],
   'agent.started': ['Agent execution started.', 'angular.agent'],
   'agent.completed': ['Agent execution completed.', 'angular.agent'],
   'agent.failed': ['Agent execution failed.', 'angular.agent'],
-  'agent.switched': ['Agent switched.', 'angular.agent'],
-  'agent.handoff_failed': ['Agent handoff failed.', 'angular.agent'],
   'agent.invalid_state': ['Agent cannot respond in its current state.', 'angular.agent'],
   'agent.provider_failed': ['AI provider request failed.', 'angular.agent'],
   'agent.response_failed': ['AI response processing failed.', 'angular.agent'],
@@ -76,14 +76,12 @@ const events = {
 export type LogEvent = keyof typeof events;
 export const describeLogEvent = (event: LogEvent) => events[event];
 
-const agentNames = ['AiAgent', 'FlowAgent', 'MockAgent', 'custom'] as const;
 const syncStates = ['local-only', 'connecting', 'syncing', 'online', 'offline', 'blocked', 'error', 'authentication-required'] as const;
 const operations = ['read', 'write', 'save', 'cancel', 'load', 'reset', 'update', 'list', 'delete', 'send', 'edit'] as const;
 const databaseFields = ['attachment', 'avatar', 'sender', 'answer_selection_mode', 'possible_answers', 'validator_spec'] as const;
 
 export interface LogAttributes {
-  agent?: (typeof agentNames)[number];
-  previousAgent?: (typeof agentNames)[number];
+  agent?: string;
   correlationId?: string;
   durationMs?: number;
   sizeBytes?: number;
@@ -105,8 +103,7 @@ const integer = (max: number, min = 0): Check =>
   (value) => typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max;
 const isBoolean: Check = (value) => typeof value === 'boolean';
 const attributeChecks: Record<keyof LogAttributes, Check> = {
-  agent: oneOf(agentNames),
-  previousAgent: oneOf(agentNames),
+  agent: (value) => typeof value === 'string' && value.length > 0 && value.length <= 64,
   correlationId: (value) => typeof value === 'string' && value.length === 36 &&
     /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value),
   durationMs: integer(86_400_000),

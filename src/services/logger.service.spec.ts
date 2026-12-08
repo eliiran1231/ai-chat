@@ -35,7 +35,7 @@ describe('Angular LoggerService', () => {
 
   it('contains IPC failures and can send the next batch', async () => {
     invoke.mockRejectedValueOnce(new Error('offline'));
-    expect(() => logger.info('agent.switched')).not.toThrow();
+    expect(() => logger.info('agent.initialized')).not.toThrow();
     await vi.advanceTimersByTimeAsync(200);
     TestBed.inject(LoggingErrorHandler).handleError('private');
     await vi.advanceTimersByTimeAsync(200);
@@ -46,7 +46,7 @@ describe('Angular LoggerService', () => {
   it('bounds batches and the queue while an IPC request is pending', async () => {
     let release!: () => void;
     invoke.mockImplementationOnce(() => new Promise<void>((resolve) => { release = resolve; }));
-    for (let i = 0; i < LOG_BATCH_LIMIT + 1000; i++) logger.info('agent.switched');
+    for (let i = 0; i < LOG_BATCH_LIMIT + 1000; i++) logger.info('agent.initialized');
     expect(invoke).toHaveBeenCalledOnce();
     expect(invoke.mock.calls[0][1]).toHaveLength(LOG_BATCH_LIMIT);
     release();

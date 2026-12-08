@@ -18,6 +18,7 @@ import { registerAttachmentHandlers } from './ipc/attachment.handler.js';
 import { registerLoggerHandlers } from './ipc/logger.handler.js';
 import { rendererEntryUrl, setTrustedIpcSender, withIpcErrorHandling } from './ipc/ipc-handler.js';
 import { loggerService } from './services/logger.service.js';
+import values from './shared/environments/dev/values.json' with { type: 'json' };
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -190,9 +191,7 @@ function bootstrap(): void {
     userData: app.getPath('userData'),
     version: app.getVersion(),
     environment: app.isPackaged ? 'production' : 'development',
-    configPath: app.isPackaged
-      ? path.join(process.resourcesPath, 'monitoring', 'values.json')
-      : path.join(__dirname, 'shared', 'environments', 'dev', 'values.json'),
+    remote: values.logging.enabled === true ? values.logging : undefined,
   });
   let quitFinished = false;
 

@@ -9,8 +9,7 @@ import {
   type LogSeverity,
 } from '../shared/logging/log-entry.js';
 import { LocalLogWriter } from './local-log-writer.js';
-import { loadMonitoringConfig } from './monitoring-config.js';
-import type { OtlpLogs } from './otlp-logs.js';
+import type { OtlpLogs, RemoteLoggingConfig } from './otlp-logs.js';
 
 export interface LogSession {
   version: string;
@@ -28,7 +27,7 @@ interface LoggerOptions {
   userData: string;
   version: string;
   environment: string;
-  configPath: string;
+  remote?: RemoteLoggingConfig;
 }
 
 export class LoggerService {
@@ -40,7 +39,7 @@ export class LoggerService {
   private lastExportWarning = -Infinity;
 
   initialize(options: LoggerOptions): Promise<void> {
-    if (this.initialization || this.stopping) return this.initialization ?? Promise.resolve();
+    if (this.session || this.stopping) return this.initialization ?? Promise.resolve();
     const session: LogSession = {
       version: options.version,
       environment: options.environment,
@@ -48,8 +47,8 @@ export class LoggerService {
     };
     this.session = session;
     this.local = new LocalLogWriter(join(options.userData, 'logs'));
-    this.initialization = this.initializeRemote(options.configPath, session);
-    return this.initialization;
+    if (options.remote) this.initialization = this.initializeRemote(options.remote, session);
+    return this.initialization ?? Promise.resolve();
   }
 
   debug(event: LogEvent, context?: LogAttributes): void {
@@ -115,10 +114,7 @@ export class LoggerService {
     if (entry) this.write(entry, true);
   }
 
-  private async initializeRemote(configPath: string, session: LogSession): Promise<void> {
-    const { remote, invalid } = await loadMonitoringConfig(configPath);
-    if (invalid) this.localWarning('logging.invalid_config');
-    if (!remote || this.stopping) return;
+  private async initializeRemote(remote: RemoteLoggingConfig, session: LogSession): Promise<void> {
     try {
       const { OtlpLogs } = await import('./otlp-logs.js');
       if (this.stopping) return;

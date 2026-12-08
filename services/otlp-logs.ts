@@ -5,7 +5,12 @@ import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { BatchLogRecordProcessor, LoggerProvider, type LogRecordExporter } from '@opentelemetry/sdk-logs';
 import type { LogRecord, LogSession } from './logger.service.js';
-import type { RemoteLoggingConfig } from './monitoring-config.js';
+
+export interface RemoteLoggingConfig {
+  endpoint: string;
+  exportIntervalMs?: number;
+  exportTimeoutMs?: number;
+}
 
 const severityNumbers = { DEBUG: 5, INFO: 9, WARN: 13, ERROR: 17 } as const;
 export const EXPORT_QUEUE_LIMIT = 256;
@@ -15,19 +20,33 @@ export class OtlpLogs {
   private readonly provider: LoggerProvider;
   private readonly logger: ReturnType<LoggerProvider['getLogger']>;
 
-  constructor(config: RemoteLoggingConfig, session: LogSession, onFailure: () => void) {
+  constructor(
+    { endpoint, exportIntervalMs = 2000, exportTimeoutMs = 3000 }: RemoteLoggingConfig,
+    session: LogSession,
+    onFailure: () => void,
+  ) {
     // The SDK merges ambient OTLP headers by default. Never forward ambient credentials.
     if (['HEADERS', 'COMPRESSION'].some((option) =>
       process.env[`OTEL_EXPORTER_OTLP_${option}`] || process.env[`OTEL_EXPORTER_OTLP_LOGS_${option}`],
     )) {
       throw new Error('Ambient OTLP transport settings are unsupported.');
     }
-    const agent = config.endpoint.startsWith('https:')
+    const url = new URL(endpoint);
+    if (!/^https?:\/\//i.test(endpoint) || url.username || url.password || url.href.includes('?') || url.href.includes('#')) {
+      throw new Error('Invalid OTLP HTTP endpoint.');
+    }
+    if (!Number.isInteger(exportIntervalMs) || exportIntervalMs < 100 || exportIntervalMs > 60_000 ||
+        !Number.isInteger(exportTimeoutMs) || exportTimeoutMs < 100 || exportTimeoutMs > 5000) {
+      throw new Error('Invalid OTLP export interval or timeout.');
+    }
+    const pathname = url.pathname.replace(/\/+$/, '');
+    url.pathname = pathname.endsWith('/v1/logs') ? pathname : pathname + '/v1/logs';
+    const agent = url.protocol === 'https:'
       ? new HttpsAgent({ keepAlive: false, rejectUnauthorized: true })
       : new HttpAgent({ keepAlive: false });
     const exporter = new OTLPLogExporter({
-      url: config.endpoint,
-      timeoutMillis: config.exportTimeoutMs,
+      url: url.href,
+      timeoutMillis: exportTimeoutMs,
       concurrencyLimit: 1,
       httpAgentOptions: async () => agent,
     });
@@ -39,7 +58,7 @@ export class OtlpLogs {
         const deadline = setTimeout(() => {
           expired = true;
           agent.destroy();
-        }, config.exportTimeoutMs);
+        }, exportTimeoutMs);
         try {
           exporter.export(records, (result) => {
             clearTimeout(deadline);
@@ -82,8 +101,8 @@ export class OtlpLogs {
       }),
       processors: [new BatchLogRecordProcessor({
         exporter: reportingExporter,
-        scheduledDelayMillis: config.exportIntervalMs,
-        exportTimeoutMillis: config.exportTimeoutMs + 1000,
+        scheduledDelayMillis: exportIntervalMs,
+        exportTimeoutMillis: exportTimeoutMs + 1000,
         maxQueueSize: EXPORT_QUEUE_LIMIT,
         maxExportBatchSize: EXPORT_BATCH_LIMIT,
       })],

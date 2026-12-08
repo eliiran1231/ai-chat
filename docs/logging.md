@@ -8,24 +8,28 @@ The main process writes JSON Lines under `<Electron userData>/logs/`. Open `appl
 
 Call the logger with an event ID such as `logger.info('agent.started', context)`. Electron gets the human-readable message and source from the event catalog in `shared/logging/log-entry.ts`. The catalog also defines the supported context fields. When an operation fails, the logger keeps an allowlisted error type, a short diagnostic, and up to eight redacted stack positions. Keep chats, prompts, responses, credentials, request bodies, user identifiers, and paths out of log calls. Agent correlation IDs are random and scoped to a single execution.
 
+`Client` logs the agent response after the client message is saved. `Agent` logs the outcome of its `init` and `onDestroy` hooks, including asynchronous overrides.
+
 ## Enable OTLP export
 
-Local logging is enabled by default. Remote export starts disabled. Developers edit `shared/environments/dev/values.json` for a source checkout or before packaging. Electron Builder copies the file to `resources/monitoring/values.json` in the installed application. Electron reads the file once at startup and applies changes on the next launch.
+Local logging is enabled by default. Remote export starts disabled. Electron imports `shared/environments/dev/values.json` at startup. Edit the file before launching from a source checkout or before building a new installer. Electron Builder includes it in the application archive.
 
 Example developer configuration
 
 ```json
 {
-  "logging": true,
-  "endpoint": "https://alloy.example.com:4318/v1/logs",
-  "exportIntervalMs": 2000,
-  "exportTimeoutMs": 3000
+  "logging": {
+    "enabled": true,
+    "endpoint": "https://alloy.example.com:4318/v1/logs",
+    "exportIntervalMs": 2000,
+    "exportTimeoutMs": 3000
+  }
 }
 ```
 
 Give Electron the Alloy HTTP receiver base URL or the full `/v1/logs` URL. A reverse proxy prefix is supported, for example `https://alloy.example.com/otlp/v1/logs`. The endpoint accepts HTTP and HTTPS URLs without credentials, query strings, or fragments. Use HTTPS for remote deployments. Authentication headers and credential storage for the exporter are outside this configuration. Ambient OTLP header or compression variables prevent this exporter from starting so it cannot inherit another application's transport settings.
 
-Setting `logging` to `false` disables remote export and permits an empty endpoint. Missing or invalid configuration falls back to local logging and records a local warning. Electron flushes and shuts down the exporter during a normal quit.
+Setting `logging.enabled` to `false` disables remote export and permits an empty endpoint. If the exporter fails to initialize, Electron continues writing locally and records a warning. Electron flushes and shuts down the exporter during a normal quit.
 
 The OpenTelemetry Logs SDK sends protobuf over OTLP/HTTP. Export batches hold up to 128 records with up to 256 waiting in memory. `exportIntervalMs` accepts 100–60,000 milliseconds. `exportTimeoutMs` accepts 100–5,000 milliseconds and bounds normal request and retry work. The SDK retries transient failures with backoff. Each record carries standard severity numbers and resource attributes for the service, version, deployment environment, Electron runtime, OS, and session. Treat the session identifier and per-execution correlation ID as metadata in the log backend.
 
@@ -61,7 +65,7 @@ See the [Alloy OTLP receiver reference](https://grafana.com/docs/alloy/latest/re
 
 ## Troubleshooting
 
-- Open the newest JSON Lines file and look for `logging.invalid_config`, `logging.export_init_failed`, or `logging.export_failed`. Export errors go to the local sink only and repeated failures are rate-limited.
+- Open the newest JSON Lines file and look for `logging.export_init_failed` or `logging.export_failed`. Export errors go to the local sink only and repeated failures are rate-limited.
 - Verify the deployed config file, the URL path, certificate trust, and that the desktop can reach the Alloy HTTP listener. Check Alloy's receiver and exporter health, then confirm Loki accepts OTLP logs with structured metadata.
 - Allow for the configured batch interval. Records lost to a full queue, a failed export, a renderer reload, or a process crash are not replayed automatically. Retry after an ambiguous network failure can produce duplicates at the receiver.
 - If the local files stop updating, check disk space and permissions on the Electron `userData` logs directory. A fixed warning goes to the main process console on filesystem failure or local queue overflow.

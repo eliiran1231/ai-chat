@@ -7,6 +7,8 @@ import { ChatProvider } from '../interfaces/ChatProvider';
 import { ChatService } from '../services/chat.service';
 import { AlertService } from '../services/alert.service';
 import { ClientNegotiator } from './ClientNegotiator';
+import { Client } from './Client';
+import { LoggerService } from '../services/logger.service';
 import { LanguageService } from '../services/language.service';
 import { OperationsNegotiationMediator } from './OperationsNegotiationMediator';
 import type {

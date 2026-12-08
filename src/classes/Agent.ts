@@ -7,8 +7,8 @@ import { Supporter } from "./Supporter";
 import { Subscription } from "rxjs";
 import { AgentsService } from "../services/agents.service";
 import { MessageStatus } from "../enums/MessagesStatus";
-import type { LogAttributes } from "../../shared/logging/log-entry";
 import { LoggerService } from "../services/logger.service";
+import { LogAttributes } from "../../shared/logging/log-entry";
 
 export class Agent {
     chat!: Chat;
@@ -21,18 +21,9 @@ export class Agent {
     private onBatchEditedHandler?: Subscription;
     private onAnswerSelectedHandler?: Subscription;
     private _name?: string;
-    private agentService: AgentsService;
+    protected readonly agentService: AgentsService;
     protected readonly logger: LoggerService | null;
 
-    get loggingName(): NonNullable<LogAttributes["agent"]> {
-        try {
-            const name = this.agentService.getAgentName(this);
-            if (name === "AiAgent" || name === "FlowAgent" || name === "MockAgent") return name;
-        } catch {
-            // An unregistered agent can still be used by a caller.
-        }
-        return "custom";
-    }
     set name(name: string){
         if(this._name) throw new Error("this agent name was already set and cannot be changed");
         this._name = name;
@@ -44,7 +35,7 @@ export class Agent {
     
     constructor(injector: Injector) {
         this.agentService = injector.get(AgentsService);
-        this.logger = injector.get(LoggerService, null);
+        this.logger = injector.get(LoggerService);
     }
 
     private findLastSupporterQuestion(messages: Message[]): Question | undefined {
@@ -67,7 +58,18 @@ export class Agent {
         return undefined;
     }
 
-    init(chat: Chat, supporter: Supporter, _isNewChat = false): void | Promise<void> {
+    /** Runs the full initialization hook, including overrides. */
+    async initialize(chat: Chat, supporter: Supporter, isNewChat: boolean): Promise<void> {
+        try {
+            await this.init(chat, supporter, isNewChat);
+            this.logger?.info("agent.initialized", { agent: this.name });
+        } catch (error) {
+            this.logger?.error("agent.init_failed", error, { agent: this.name });
+            throw error;
+        }
+    }
+
+    protected init(chat: Chat, supporter: Supporter, _isNewChat = false): void | Promise<void> {
         this.chat = chat;
         this.supporter = supporter;
         this.lastQuestion = this.findLastSupporterQuestion(chat.messages());
@@ -76,14 +78,33 @@ export class Agent {
         this.onBatchEditedHandler = chat.onMessagesEdited.subscribe(this.onMessagesEdited.bind(this));
     }
 
-    respond(context?: LogAttributes): void | Promise<void> {
+    async requestResponse(): Promise<void> {
+        const started = performance.now();
+        const context = { 
+            agent: this.name, 
+            correlationId: crypto.randomUUID()
+        };
+        const getCurrentContext = () => ({...context, durationMs: Math.round(performance.now() - started)});
+        try {
+            this.logger?.debug("agent.started", context);
+            await this.respond(context);
+            this.logger?.debug("agent.completed", getCurrentContext());
+        } catch (error: any) {
+            if (error.message === 'respond was called but there is nothing to respond to') {
+                this.logger?.warn("agent.invalid_state", getCurrentContext());
+                console.warn(error.message);
+                return;
+            }
+            this.logger?.error("agent.failed", error, getCurrentContext());
+            throw error;
+        }
+    }
+
+    protected respond(context?: LogAttributes): void | Promise<void> {
         const lastMessage = this.chat.messages().at(-1);
         this.lastMessage = lastMessage;
         if (!lastMessage || lastMessage.from()?.type === "supporter") {
-            this.logger?.warn("agent.invalid_state", context);
-            throw new Error(lastMessage
-                ? "respond was called but there is nothing to respond to. the last message is from the agent"
-                : "respond was called but there is nothing to respond to");
+            throw new Error('respond was called but there is nothing to respond to');
         }
         lastMessage.status.set(MessageStatus.Read);
         if (this.lastQuestion && lastMessage instanceof Answer && !this.lastQuestion.isAnswerValid(lastMessage)) {
@@ -96,7 +117,7 @@ export class Agent {
         validationMessage.time.set(new Date());
         validationMessage.editedAt.set(undefined);
         this.supporter.sendMessage(validationMessage);
-        throw new Error("validation didnt pass");
+        throw new Error('validation didnt pass');
     }
 
     private joinedAnswer(answer: Answer | readonly Answer[]): Answer {
@@ -133,18 +154,22 @@ export class Agent {
         this.lastMessage = this.chat.messages().at(-1);
         const sender = this.findLastSupporterMessage(this.chat.messages())?.from();
         if (!sender?.senderClass || sender.senderClass === this.constructor) return; 
-        let newAgent: Agent;
-        try {
-            newAgent = this.agentService.getAgentByClass(sender.senderClass);
-        } catch (error) {
-            this.logger?.error("agent.handoff_failed", error, { previousAgent: this.loggingName });
-            throw error;
-        }
-        await this.supporter.setAgent(newAgent);
+        await this.supporter.setAgent(this.agentService.getAgentByClass(sender.senderClass));
     }
 
     onMessagesEdited(messages: readonly Message[]): void | Promise<void> {
         // Override to handle the completed batch of edits.
+    }
+
+    /** Runs the full cleanup hook, including overrides. */
+    async destroy(): Promise<void> {
+        try {
+            await this.onDestroy();
+            this.logger?.info("agent.destroyed", { agent: this.name });
+        } catch (error) {
+            this.logger?.error("agent.destroy_failed", error, { agent: this.name });
+            throw error;
+        }
     }
 
     onDestroy(): void | Promise<void> {

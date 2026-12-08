@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLogEntry, normalizeLogError } from '../../shared/logging/log-entry.ts';
 import { LocalLogWriter } from '../../services/local-log-writer.ts';
 import { LoggerService, type LogRecord } from '../../services/logger.service.ts';
-import { loadMonitoringConfig, parseMonitoringConfig } from '../../services/monitoring-config.ts';
 
 vi.mock('node:fs/promises', { spy: true });
 
@@ -25,9 +24,7 @@ describe('structured logging', () => {
   });
 
   it('persists renderer and main entries in one schema and flushes them on shutdown', async () => {
-    const configPath = join(directory, 'values.json');
-    await writeFile(configPath, '{"logging":false}');
-    await logger.initialize({ userData: directory, configPath, version: '1.2.3', environment: 'test' });
+    await logger.initialize({ userData: directory, version: '1.2.3', environment: 'test' });
     logger.debug('app.started');
     logger.info('attachment.saved', { operation: 'save', sizeBytes: 123 });
     logger.warn('database.invalid_data', { field: 'sender' });
@@ -60,7 +57,7 @@ describe('structured logging', () => {
     expect(contents).not.toContain('ABC123');
 
     const next = new LoggerService();
-    await next.initialize({ userData: directory, configPath, version: '1.2.3', environment: 'test' });
+    await next.initialize({ userData: directory, version: '1.2.3', environment: 'test' });
     next.info('app.started');
     await next.shutdown();
     const newest = JSON.parse((await readFile(file, 'utf8')).trim().split('\n').at(-1)!);
@@ -137,36 +134,14 @@ describe('structured logging', () => {
     await expect(readFile(join(directory, 'application.jsonl'), 'utf8')).resolves.toBe('{"id":3}\n');
   });
 
-  it('reports invalid config once locally and continues writing', async () => {
-    const configPath = join(directory, 'missing.json');
-    await logger.initialize({ userData: directory, configPath, version: '1', environment: 'test' });
-    await logger.initialize({ userData: directory, configPath, version: '1', environment: 'test' });
+  it('reports an exporter initialization failure once locally and continues writing', async () => {
+    const options = { userData: directory, remote: { endpoint: 'file:///logs' }, version: '1', environment: 'test' };
+    await logger.initialize(options);
+    await logger.initialize(options);
     logger.info('app.started');
     await logger.shutdown();
     const contents = await readFile(join(directory, 'logs', 'application.jsonl'), 'utf8');
-    expect(contents.match(/logging\.invalid_config/g)).toHaveLength(1);
+    expect(contents.match(/logging\.export_init_failed/g)).toHaveLength(1);
     expect(contents).toContain('app.started');
-  });
-
-  it('defaults safely and accepts only a valid OTLP HTTP configuration', async () => {
-    expect(await loadMonitoringConfig(join(directory, 'missing.json'))).toEqual({ invalid: true });
-    const path = join(directory, 'values.json');
-    await writeFile(path, 'broken JSON');
-    expect(await loadMonitoringConfig(path)).toEqual({ invalid: true });
-    await writeFile(path, ' '.repeat(8200));
-    expect(await loadMonitoringConfig(path)).toEqual({ invalid: true });
-    expect(parseMonitoringConfig({ logging: false, endpoint: '' })).toEqual({});
-    expect(parseMonitoringConfig({})).toEqual({ invalid: true });
-    for (const endpoint of [undefined, 'file:///temp/logs', 'https://name:password@example.com/',
-      'https://example.com/?key=private', 'https://example.com/#fragment', '']) {
-      expect(parseMonitoringConfig({ logging: true, endpoint })).toEqual({ invalid: true });
-    }
-    expect(parseMonitoringConfig({ logging: true, endpoint: 'https://example.com', exportIntervalMs: 0 }))
-      .toEqual({ invalid: true });
-    for (const endpoint of ['https://example.com/proxy', 'https://example.com/proxy/v1/logs/']) {
-      expect(parseMonitoringConfig({ logging: true, endpoint })).toEqual({
-        remote: { endpoint: 'https://example.com/proxy/v1/logs', exportIntervalMs: 2000, exportTimeoutMs: 3000 },
-      });
-    }
   });
 });

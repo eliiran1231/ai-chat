@@ -1,5 +1,5 @@
 ﻿import { once } from 'node:events';
-import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -53,12 +53,10 @@ describe('OTLP HTTP logging', () => {
   const exporters: OtlpLogs[] = [];
   let directory: string;
   let logger: LoggerService;
-  let configPath: string;
 
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), 'ai-chat-otlp-'));
     logger = new LoggerService();
-    configPath = join(directory, 'values.json');
   });
 
   afterEach(async () => {
@@ -81,23 +79,16 @@ describe('OTLP HTTP logging', () => {
     return logs;
   }
 
-  async function configure(endpoint: string, logging = true) {
-    await writeFile(configPath + '.tmp', JSON.stringify({
-      logging, endpoint, exportIntervalMs: 100, exportTimeoutMs: 300,
-    }));
-    await rename(configPath + '.tmp', configPath);
-  }
-
   it('batches records, sends protobuf and resource attributes, and drains on shutdown', async () => {
     const target = await receiver((response) => response.end());
     const failed = vi.fn();
-    const logs = exporter(target.endpoint, failed);
+    const logs = exporter(new URL('/proxy/', target.endpoint).href, failed);
     logs.emit(logRecord(1));
     logs.emit(logRecord(2));
     await logs.shutdown();
     expect(failed).not.toHaveBeenCalled();
     expect(target.requests).toHaveLength(1);
-    expect(target.requests[0]).toMatchObject({ path: '/v1/logs', type: 'application/x-protobuf' });
+    expect(target.requests[0]).toMatchObject({ path: '/proxy/v1/logs', type: 'application/x-protobuf' });
     const payload = target.requests[0].body.toString('utf8');
     for (const value of ['ai-chat', 'service.version', '1.2.3', 'deployment.environment',
       'otlp-test-session', 'process.runtime.name', 'Electron', 'os.type', 'app.started', 'INFO',
@@ -163,8 +154,12 @@ describe('OTLP HTTP logging', () => {
       response.statusCode = 400;
       response.end('private response');
     });
-    await configure(target.endpoint);
-    await logger.initialize({ userData: directory, configPath, version: '1', environment: 'test' });
+    await logger.initialize({
+      userData: directory,
+      remote: { endpoint: target.endpoint, exportIntervalMs: 100, exportTimeoutMs: 300 },
+      version: '1',
+      environment: 'test',
+    });
     logger.info('app.started');
     await logger.shutdown();
 
@@ -176,20 +171,27 @@ describe('OTLP HTTP logging', () => {
 
   it('keeps the startup configuration for the lifetime of the logger', async () => {
     const target = await receiver((response) => response.end());
-    await configure(target.endpoint, false);
-    const options = { userData: directory, configPath, version: '1', environment: 'test' };
+    const options = { userData: directory, version: '1', environment: 'test' };
+    const enabled = { ...options, remote: { endpoint: target.endpoint } };
     await logger.initialize(options);
-    await configure(target.endpoint);
-    await logger.initialize(options);
+    await logger.initialize(enabled);
     logger.info('app.started');
     await logger.shutdown();
     expect(target.requests).toHaveLength(0);
 
     logger = new LoggerService();
-    await logger.initialize(options);
+    await logger.initialize(enabled);
     logger.info('app.started');
     await logger.shutdown();
     expect(target.requests).toHaveLength(1);
+  });
+
+  it('rejects endpoints that are unsuitable for the OTLP HTTP transport', () => {
+    for (const endpoint of ['file:///temp/logs', 'https://name:password@example.com/',
+      'https://example.com/?key=private', 'https://example.com/#fragment', '']) {
+      expect(() => exporter(endpoint, vi.fn())).toThrow();
+    }
+    expect(() => exporter('http://localhost:4318', vi.fn(), 0)).toThrow();
   });
 
   it('rejects ambient exporter headers before creating the transport', () => {

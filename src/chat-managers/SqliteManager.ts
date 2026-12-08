@@ -8,7 +8,6 @@ import { SqliteProvider } from '../chat-providers/SqliteProvider';
 import { AcceptedEditCandidate } from '../classes/Proposals';
 import { Unsent } from '../app/types/Unsent';
 import { AttachmentService } from '../services/attachment.service';
-import { LoggerService } from '../services/logger.service';
 
 const isUUID = (attachmentID: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(attachmentID);
@@ -18,13 +17,11 @@ export class SqliteManager extends ChatManager {
   attachmentService: AttachmentService;
   pendingMessagePersists = new WeakMap<Message, Promise<void>>();
   lastAttachmentId: string | undefined;
-  private readonly logger: LoggerService | null;
 
   constructor(injector: Injector, sqliteProvider: SqliteProvider) {
     super(injector, sqliteProvider);
     this.dbService = injector.get(DbService);
     this.attachmentService = injector.get(AttachmentService);
-    this.logger = injector.get(LoggerService, null);
   }
 
   override init(chat: Chat): void | Promise<void> {
