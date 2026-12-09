@@ -130,16 +130,17 @@ export class Agent {
         }
         lastMessage.status.set(MessageStatus.Read);
         if (this.lastQuestion && lastMessage instanceof Answer && !this.lastQuestion.isAnswerValid(lastMessage)) {
-            this.onInvalidAnswer(lastMessage, this.lastQuestion);
+            return this.onInvalidAnswer(lastMessage, this.lastQuestion);
         }
     }
 
-    async onInvalidAnswer(answer: Answer, lastQuestion: Question) {
+    onInvalidAnswer(answer: Answer, lastQuestion: Question): void | Promise<void> {
         const validationMessage = Answer.from(lastQuestion.validationErrorMessage);
         validationMessage.time.set(new Date());
         validationMessage.editedAt.set(undefined);
-        await this.supporter.sendMessage(validationMessage);
-        throw new InvalidAnswerError('validation didnt pass');
+        return this.supporter.sendMessage(validationMessage).then(() => {
+            throw new InvalidAnswerError('validation didnt pass');
+        });
     }
 
     private joinedAnswer(answer: Answer | readonly Answer[]): Answer {

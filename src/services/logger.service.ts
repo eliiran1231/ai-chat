@@ -76,10 +76,11 @@ export class LoggerService {
 }
 
 @Injectable()
-export class LoggingErrorHandler implements ErrorHandler {
+export class LoggingErrorHandler extends ErrorHandler {
   private readonly logger = inject(LoggerService);
 
-  handleError(error: unknown): void {
+  override handleError(error: unknown): void {
+    super.handleError(error);
     this.logger.error('ui.unhandled_error', error);
   }
 }

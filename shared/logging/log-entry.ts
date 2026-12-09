@@ -63,6 +63,8 @@ const events = {
   'agent.init_failed': ['Agent initialization failed.', 'angular.agent'],
   'agent.destroyed': ['Agent destroyed.', 'angular.agent'],
   'agent.destroy_failed': ['Agent cleanup failed.', 'angular.agent'],
+  'agent.context_save_failed': ['Failed to save agent context.', 'angular.agent'],
+  'agent.switch_failed': ['Failed to switch agents.', 'angular.agent'],
   'agent.started': ['Agent execution started.', 'angular.agent'],
   'agent.completed': ['Agent execution completed.', 'angular.agent'],
   'agent.failed': ['Agent execution failed.', 'angular.agent'],

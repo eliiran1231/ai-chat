@@ -1,17 +1,21 @@
 ﻿import { Injector } from '@angular/core';
 import { of } from 'rxjs';
 import { AiAgent } from '../agents/AiAgent/AiAgent';
+import { FlowAgent } from '../agents/FlowAgent/FlowAgent';
 import { AiService } from '../services/ai.service';
 import { AgentsService } from '../services/agents.service';
 import { ChatService } from '../services/chat.service';
 import { LoggerService } from '../services/logger.service';
+import { ElectronInvocationError } from '../services/electron.service';
 import { createChatManagerStub } from '../testing/chat-manager.stub';
 import type { AgentExecutionContext } from '../errors/AgentExecutionContext';
 import { AgentResponseDeliveryError } from '../errors/AgentResponseDeliveryError';
 import { MessageWriteError } from '../errors/MessageWriteError';
 import { Agent } from './Agent';
+import { Answer } from './Answer';
 import { Chat } from './Chat';
 import { Message } from './Message';
+import { Question } from './Question';
 import { Supporter } from './Supporter';
 
 const agentName = 'SupportDeskAgent';
@@ -175,6 +179,39 @@ describe('agent logging during chat operations', () => {
     }
     expect(send).toHaveBeenCalledExactlyOnceWith('reply', { throwOnFailure: true });
     expect(logger.debug).toHaveBeenCalledExactlyOnceWith('agent.started', expect.anything());
+  });
+
+  it.each([
+    ['a local failure', new Error('Context save failed'), true],
+    ['an Electron invocation rejection', new ElectronInvocationError(new Error('IPC rejected')), false],
+  ] as const)('handles %s while saving an actor snapshot', async (_case, failure, reportLocally) => {
+    const { supporter, logger, injector } = createChat();
+    await supporter.setContext({});
+    const save = vi.fn().mockRejectedValue(failure);
+    supporter.setSaveChangesHandler(save);
+
+    await supporter.setAgent(new FlowAgent(injector));
+
+    expect(save).toHaveBeenCalledExactlyOnceWith(supporter, 'all');
+    if (reportLocally) {
+      expect(logger.error).toHaveBeenCalledExactlyOnceWith('agent.context_save_failed', failure, { agent: agentName });
+    } else {
+      expect(logger.error).not.toHaveBeenCalled();
+    }
+  });
+
+  it('reports a failed validation reply through the agent response boundary', async () => {
+    const { chat, supporter, logger, injector } = createChat();
+    await supporter.setAgent(new TestAgent(injector));
+    await supporter.ask(new Question('Choose yes', { validator: /^yes$/ }));
+    chat.messages.update(messages => [...messages, new Answer('no', { from: { type: 'client' } })]);
+    const failure = new Error('Could not send the validation reply');
+    vi.spyOn(supporter, 'sendMessage').mockRejectedValueOnce(failure);
+
+    await expect(supporter.respond()).rejects.toBe(failure);
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      'agent.failed', failure, expect.objectContaining({ agent: agentName }),
+    );
   });
 
   it('handles a detached response rejection after the agent records it once', async () => {

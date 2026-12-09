@@ -51,16 +51,20 @@ export class FlowAgent extends Agent {
         }), {
             snapshot: supporter.context.context && supporter.context
         });
-        this.actor.subscribe((state) => {
-            void this.supporter.setContext(state.toJSON()).catch((error: unknown) => {
-                if (!(error instanceof ElectronInvocationError)) throw error;
-            });
+        this.actor.subscribe(async (state) => {
+            try {
+                await supporter.setContext(state.toJSON());
+            } catch (error) {
+                if (!(error instanceof ElectronInvocationError)) {
+                    this.logger?.error("agent.context_save_failed", error, { agent: this.name });
+                }
+            }
         });
         this.actor.start();
     }
 
     override async respond(context: AgentExecutionContext): Promise<void> {
-        super.respond(context);
+        await super.respond(context);
         if (!this.lastMessage) return;
 
         context.phase = "flow_dispatch";
@@ -89,7 +93,9 @@ export class FlowAgent extends Agent {
     finish(ctx: any) {
         this.supporter.answer(`Nice to meet you ${ctx.context.name}, age ${ctx.context.age}`);
         void this.supporter.setAgent(new MockAgent(this.injector)).catch((error: unknown) => {
-            if (!(error instanceof AgentLifecycleError)) throw error;
+            if (!(error instanceof AgentLifecycleError)) {
+                this.logger?.error("agent.switch_failed", error, { agent: this.name });
+            }
         });
     }
     isInvalidAnswer() {

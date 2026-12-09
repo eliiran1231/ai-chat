@@ -82,7 +82,7 @@ export class MockAgent extends Agent {
   }
 
   override async respond(context: AgentExecutionContext): Promise<void> {
-    super.respond(context);
+    await super.respond(context);
     if (!this.lastQuestion) return;
     context.phase = "send_response";
     if (this.lastMessage instanceof Question) {

@@ -28,7 +28,7 @@ export class AiAgent extends Agent {
   }
 
   override async respond(context: AgentExecutionContext): Promise<void> {
-    super.respond(context);
+    await super.respond(context);
     const lastMessage = this.chat.messages().at(-1) as Message;
     context.phase = "provider_request";
     const response = await firstValueFrom(this.aiService.sendMessage(lastMessage.value()));

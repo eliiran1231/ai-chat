@@ -18,7 +18,10 @@ describe('Angular LoggerService', () => {
     logger = TestBed.inject(LoggerService);
   });
 
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
 
   it('sends a deferred batch through ElectronService with sanitized data', async () => {
     logger.debug('agent.started', { agent: 'MockAgent' });
@@ -34,10 +37,16 @@ describe('Angular LoggerService', () => {
   });
 
   it('contains IPC failures and can send the next batch', async () => {
+    const error = new Error('private');
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {});
     invoke.mockRejectedValueOnce(new Error('offline'));
-    expect(() => logger.info('agent.initialized')).not.toThrow();
+    TestBed.inject(LoggingErrorHandler).handleError(error);
+    expect(report).toHaveBeenCalledExactlyOnceWith('ERROR', error);
     await vi.advanceTimersByTimeAsync(200);
-    TestBed.inject(LoggingErrorHandler).handleError('private');
+    expect(invoke).toHaveBeenCalledExactlyOnceWith(LOG_BATCH_CHANNEL, [
+      expect.objectContaining({ event: 'ui.unhandled_error', severity: 'ERROR' }),
+    ]);
+    expect(() => logger.info('agent.initialized')).not.toThrow();
     await vi.advanceTimersByTimeAsync(200);
     expect(invoke).toHaveBeenCalledTimes(2);
     expect(JSON.stringify(invoke.mock.calls)).not.toContain('private');
@@ -57,7 +66,10 @@ describe('Angular LoggerService', () => {
 
   it('runs without the desktop bridge', async () => {
     available.mockReturnValue(false);
-    logger.warn('agent.invalid_state');
+    const error = new Error('Desktop bridge unavailable');
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+    TestBed.inject(LoggingErrorHandler).handleError(error);
+    expect(report).toHaveBeenCalledExactlyOnceWith('ERROR', error);
     await vi.runAllTimersAsync();
     expect(invoke).not.toHaveBeenCalled();
   });
