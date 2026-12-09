@@ -11,6 +11,7 @@ import { createChatManagerStub } from '../testing/chat-manager.stub';
 import type { AgentExecutionContext } from '../errors/AgentExecutionContext';
 import { AgentResponseDeliveryError } from '../errors/AgentResponseDeliveryError';
 import { MessageWriteError } from '../errors/MessageWriteError';
+import { MessageStatus } from '../enums/MessagesStatus';
 import { Agent } from './Agent';
 import { Answer } from './Answer';
 import { Chat } from './Chat';
@@ -40,8 +41,9 @@ describe('agent logging during chat operations', () => {
       { provide: AgentsService, useValue: { getAgentName: () => agentName } },
     ] });
     const supporter = new Supporter('private-supporter-id');
-    const chat = new Chat('private-chat-id', 'Chat', supporter, createChatManagerStub());
-    return { chat, supporter, logger, injector };
+    const manager = createChatManagerStub();
+    const chat = new Chat('private-chat-id', 'Chat', supporter, manager);
+    return { chat, supporter, manager, logger, injector };
   }
 
   it('logs agent initialization and cleanup when the hooks finish', async () => {
@@ -151,10 +153,10 @@ describe('agent logging during chat operations', () => {
   });
 
   it.each([
-    ['delivery without a persistence failure result', undefined],
+    ['a failed delivery status', undefined],
     ['an Electron-owned write failure', new MessageWriteError()],
   ])('handles %s', async (_description, writeFailure) => {
-    const { chat, supporter, logger, injector } = createChat();
+    const { chat, supporter, manager, logger, injector } = createChat();
     const agent = new AiAgent(Injector.create({ parent: injector, providers: [
       { provide: AiService, useValue: {
         sendMessage: () => of({ model: 'model', choices: [{ message: { content: 'reply' } }] }),
@@ -162,8 +164,9 @@ describe('agent logging during chat operations', () => {
       { provide: ChatService, useValue: {} },
     ] }));
     const send = vi.spyOn(supporter, 'sendMessage');
-    if (writeFailure) send.mockRejectedValue(writeFailure);
-    else send.mockResolvedValue(false);
+    const persist = vi.spyOn(manager, 'requestMessageSend');
+    if (writeFailure) persist.mockRejectedValueOnce(writeFailure);
+    else persist.mockResolvedValueOnce(MessageStatus.Failed);
     await supporter.setAgent(agent);
     chat.messages.set([new Message('question', { from: { type: 'client' } })]);
 
@@ -177,7 +180,8 @@ describe('agent logging during chat operations', () => {
         expect.objectContaining({ agent: agentName, agentPhase: 'send_response' }),
       );
     }
-    expect(send).toHaveBeenCalledExactlyOnceWith('reply', { throwOnFailure: true });
+    expect(send).toHaveBeenCalledExactlyOnceWith('reply');
+    expect(persist).toHaveBeenCalledExactlyOnceWith(chat.messages().at(-1));
     expect(logger.debug).toHaveBeenCalledExactlyOnceWith('agent.started', expect.anything());
   });
 
@@ -212,6 +216,20 @@ describe('agent logging during chat operations', () => {
     expect(logger.error).toHaveBeenCalledExactlyOnceWith(
       'agent.failed', failure, expect.objectContaining({ agent: agentName }),
     );
+  });
+
+  it('marks a rejected client send as failed without starting an agent response', async () => {
+    const { chat, supporter, manager } = createChat();
+    const persist = vi.spyOn(manager, 'requestMessageSend').mockRejectedValueOnce(new MessageWriteError());
+    const respond = vi.spyOn(supporter, 'respond');
+    const question = new Question('Could not be sent');
+
+    await expect(chat.user.ask(question)).resolves.toBe(false);
+
+    expect(persist).toHaveBeenCalledExactlyOnceWith(question);
+    expect(chat.messages()).toEqual([question]);
+    expect(question.status()).toBe(MessageStatus.Failed);
+    expect(respond).not.toHaveBeenCalled();
   });
 
   it('handles a detached response rejection after the agent records it once', async () => {

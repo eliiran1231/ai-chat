@@ -56,26 +56,17 @@ export class SqliteManager extends ChatManager {
   }
 
   override async onMessageSendRequested(
-    message: Unsent<Message>,
-    options?: { throwOnFailure: boolean },
+    message: Unsent<Message>
   ): Promise<MessageStatus> {
     super.onMessageSendRequested(message);
+    const persisted = this.chatProvider.addMessage(this.chat.id(), message) as Promise<void>;
+    this.pendingMessagePersists.set(message, persisted);
     try {
-      const persisted = this.chatProvider.addMessage(this.chat.id(), message) as Promise<void>;
-      this.pendingMessagePersists.set(message, persisted);
-      try {
-        await persisted;
-      } finally {
-        this.pendingMessagePersists.delete(message);
-      }
-      return MessageStatus.Sent;
-    } catch (error) {
-      if (options?.throwOnFailure) throw error;
-      if (!(error instanceof MessageWriteError)) {
-        this.logger?.error('ui.chat_operation_failed', error, { operation: 'send' });
-      }
-      return MessageStatus.Failed;
+      await persisted;
+    } finally {
+      this.pendingMessagePersists.delete(message);
     }
+    return MessageStatus.Sent;
   }
 
   protected override async onMessagesEditRequested(

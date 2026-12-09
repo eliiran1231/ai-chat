@@ -72,10 +72,10 @@ export class ChatManager {
     return true;
   }
 
-  requestMessageSend(message: Message, options?: { throwOnFailure: boolean }) {
+  requestMessageSend(message: Message) {
     return this.request(
       (message) => this.isAllowedToSendMessages(message),
-      (message) => this.onMessageSendRequested(message as Unsent<Message>, options),
+      (message) => this.onMessageSendRequested(message as Unsent<Message>),
       message,
     );
   }
@@ -163,8 +163,7 @@ export class ChatManager {
   }
 
   protected onMessageSendRequested(
-    message: Unsent<Message>,
-    options?: { throwOnFailure: boolean },
+    message: Unsent<Message>
   ): MessageStatus | Promise<MessageStatus> {
     return MessageStatus.Read;
   }

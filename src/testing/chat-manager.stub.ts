@@ -4,7 +4,7 @@ import { MessageStatus } from '../enums/MessagesStatus';
 
 export function createChatManagerStub(): ChatManager {
   return Object.assign(Object.create(ChatManager.prototype) as ChatManager, {
-    requestMessageSend: () => MessageStatus.Read,
+    requestMessageSend: async () => MessageStatus.Read,
     createClientNegotiator: () => new ClientNegotiator(
       { confirm: async () => true },
       { translate: (key: string) => key },
