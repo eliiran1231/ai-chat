@@ -10,7 +10,7 @@ import { withIpcErrorHandling } from './ipc-handler.js';
 export function registerSettingsHandlers(): void {
   ipcMain.handle(
     'settings:getGeneral',
-    withIpcErrorHandling(async () => appSettingsService.getGeneralSettings()),
+    withIpcErrorHandling(async () => appSettingsService.getGeneralSettings(), 'ipc.failed'),
   );
 
   ipcMain.handle(

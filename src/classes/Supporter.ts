@@ -52,9 +52,9 @@ export class Supporter extends SyncedEntity {
         return this.appendMessage(answer);
     }
 
-    async sendMessage(message : string | Message){
+    async sendMessage(message : string | Message, options?: { throwOnFailure: boolean }){
         var msg = message instanceof Message ? message : new Message(message);
-        return this.appendMessage(msg);
+        return this.appendMessage(msg, options);
     }
 
     async respond(): Promise<void> {
@@ -82,11 +82,11 @@ export class Supporter extends SyncedEntity {
         this.chat = chat;
     }
 
-    private async appendMessage(message: Message){
+    private async appendMessage(message: Message, options?: { throwOnFailure: boolean }){
         message.from.set({ type: 'supporter', senderClass: this.agent?.constructor as Type<Agent> | undefined });
         message.setChat(this.chat);
         this.chat.messages.update((msgs: Message[]) => [...msgs, message]);
-        message.status.set(await this.chat['manager'].requestMessageSend(message));
+        message.status.set(await this.chat['manager'].requestMessageSend(message, options));
         if (message.status() === MessageStatus.Failed) {
             return false;
         }

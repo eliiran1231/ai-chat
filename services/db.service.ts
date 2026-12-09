@@ -66,12 +66,13 @@ export class DbService {
     this.syncStarted = true;
     this.setSyncState({ kind: 'connecting', connected: false });
     const connector = new PowerSyncConnector(this.authentication, (upload) => {
-      if (Boolean(this.blockedUpload) !== Boolean(upload)) {
-        loggerService.info('sync.upload_blocked', { blocked: Boolean(upload) });
-      }
+      if (this.blockedUpload && !upload) loggerService.info('sync.upload_blocked', { blocked: false });
       this.blockedUpload = upload;
       if (upload) {
-        this.setSyncState({ kind: 'blocked', connected: database.currentStatus.connected, blockedUpload: upload });
+        this.setSyncState(
+          { kind: 'blocked', connected: database.currentStatus.connected, blockedUpload: upload },
+          { event: 'sync.upload_failed' },
+        );
       }
     });
     void database.connect(connector).catch((error) => {
@@ -83,8 +84,7 @@ export class DbService {
           : 'error',
         connected: false,
         error: message,
-      });
-      loggerService.warn('sync.connect_failed');
+      }, { event: 'sync.connect_failed', error });
     });
   }
 
@@ -105,7 +105,9 @@ export class DbService {
           connected: false,
         });
       }
-      loggerService.warn('sync.initial_unavailable');
+      if (this.syncStarted && this.syncState.kind !== 'blocked') {
+        loggerService.warn('sync.initial_unavailable');
+      }
       return false;
     } finally {
       clearTimeout(timeout);
@@ -196,9 +198,14 @@ export class DbService {
     });
   }
 
-  private setSyncState(state: SyncState): void {
-    if (state.kind !== this.syncState.kind || state.connected !== this.syncState.connected) {
-      const context = { previousState: this.syncState.kind, state: state.kind, connected: state.connected };
+  private setSyncState(
+    state: SyncState,
+    failure?: { event: 'sync.connect_failed' | 'sync.upload_failed'; error?: unknown },
+  ): void {
+    const context = { previousState: this.syncState.kind, state: state.kind, connected: state.connected };
+    if (failure) {
+      loggerService.error(failure.event, failure.error, context);
+    } else if (state.kind !== this.syncState.kind || state.connected !== this.syncState.connected) {
       if (state.kind === 'error') loggerService.warn('sync.state_changed', context);
       else loggerService.info('sync.state_changed', context);
     }

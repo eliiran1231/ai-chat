@@ -9,6 +9,8 @@ import { AcceptedEditCandidate } from '../classes/Proposals';
 import { Unsent } from '../app/types/Unsent';
 import { AttachmentService } from '../services/attachment.service';
 import { ElectronInvocationError } from '../services/electron.service';
+import { MessageWriteError } from '../errors/MessageWriteError';
+import { LoggerService } from '../services/logger.service';
 
 const isUUID = (attachmentID: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(attachmentID);
@@ -18,11 +20,13 @@ export class SqliteManager extends ChatManager {
   attachmentService: AttachmentService;
   pendingMessagePersists = new WeakMap<Message, Promise<void>>();
   lastAttachmentId: string | undefined;
+  logger: LoggerService;
 
   constructor(injector: Injector, sqliteProvider: SqliteProvider) {
     super(injector, sqliteProvider);
     this.dbService = injector.get(DbService);
     this.attachmentService = injector.get(AttachmentService);
+    this.logger = injector.get(LoggerService);
   }
 
   override init(chat: Chat): void | Promise<void> {
@@ -51,7 +55,10 @@ export class SqliteManager extends ChatManager {
     return this.attachmentService.listAttachments(this.chat.id());
   }
 
-  override async onMessageSendRequested(message: Unsent<Message>): Promise<MessageStatus> {
+  override async onMessageSendRequested(
+    message: Unsent<Message>,
+    options?: { throwOnFailure: boolean },
+  ): Promise<MessageStatus> {
     super.onMessageSendRequested(message);
     try {
       const persisted = this.chatProvider.addMessage(this.chat.id(), message) as Promise<void>;
@@ -63,7 +70,8 @@ export class SqliteManager extends ChatManager {
       }
       return MessageStatus.Sent;
     } catch (error) {
-      if (!(error instanceof ElectronInvocationError)) {
+      if (options?.throwOnFailure) throw error;
+      if (!(error instanceof MessageWriteError)) {
         this.logger?.error('ui.chat_operation_failed', error, { operation: 'send' });
       }
       return MessageStatus.Failed;

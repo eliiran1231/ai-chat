@@ -4,7 +4,7 @@ import { ChatProvider } from '../interfaces/ChatProvider';
 import { CHAT_PROVIDER } from './chat-providers.module';
 import { Router } from '@angular/router';
 import { Agent } from '../classes/Agent';
-import { AgentLifecycleError } from '../interfaces/errors/AgentLifecycleError';
+import { AgentLifecycleError } from '../errors/AgentLifecycleError';
 import { AiAgent } from '../agents/AiAgent/AiAgent';
 import { Uuid } from '../../shared/Uuid';
 import { AppNotificationService } from './app-notification.service';

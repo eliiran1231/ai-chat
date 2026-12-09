@@ -58,19 +58,24 @@ export class ChatManager {
       message.status.set(MessageStatus.Failed, true);
       return MessageStatus.Failed;
     }
-    const status = (await action(message)) ?? MessageStatus.Failed;
-    message.status.set(status, status == MessageStatus.Failed);
-    return status;
+    try {
+      const status = (await action(message)) ?? MessageStatus.Failed;
+      message.status.set(status, status == MessageStatus.Failed);
+      return status;
+    } catch (error) {
+      message.status.set(MessageStatus.Failed, true);
+      throw error;
+    }
   }
 
   isAllowedToSendMessages(message: ReadonlySignals<Message>): boolean | Promise<boolean> {
     return true;
   }
 
-  requestMessageSend(message: Message) {
+  requestMessageSend(message: Message, options?: { throwOnFailure: boolean }) {
     return this.request(
       (message) => this.isAllowedToSendMessages(message),
-      (message) => this.onMessageSendRequested(message as Unsent<Message>),
+      (message) => this.onMessageSendRequested(message as Unsent<Message>, options),
       message,
     );
   }
@@ -159,6 +164,7 @@ export class ChatManager {
 
   protected onMessageSendRequested(
     message: Unsent<Message>,
+    options?: { throwOnFailure: boolean },
   ): MessageStatus | Promise<MessageStatus> {
     return MessageStatus.Read;
   }

@@ -8,11 +8,12 @@ import { Subscription } from "rxjs";
 import { AgentsService } from "../services/agents.service";
 import { MessageStatus } from "../enums/MessagesStatus";
 import { LoggerService } from "../services/logger.service";
-import type { AgentExecutionContext } from "../interfaces/errors/AgentExecutionContext";
-import { AgentLifecycleError } from "../interfaces/errors/AgentLifecycleError";
-import { AgentResponseDeliveryError } from "../interfaces/errors/AgentResponseDeliveryError";
-import { InvalidAnswerError } from "../interfaces/errors/InvalidAnswerError";
-import { NoMessageToRespondError } from "../interfaces/errors/NoMessageToRespondError";
+import type { AgentExecutionContext } from "../errors/AgentExecutionContext";
+import { AgentLifecycleError } from "../errors/AgentLifecycleError";
+import { MessageWriteError } from "../errors/MessageWriteError";
+import { InvalidAnswerError } from "../errors/InvalidAnswerError";
+import { NoMessageToRespondError } from "../errors/NoMessageToRespondError";
+import { UnregisteredAgentError } from "../errors/UnregisteredAgentError";
 
 export class Agent {
     chat!: Chat;
@@ -37,8 +38,11 @@ export class Agent {
             if(!this._name) this._name = this.agentService.getAgentName(this);
             return this._name;
         }
-        catch {
-            return "unregistered";
+        catch (error) {
+            if (error instanceof UnregisteredAgentError) {
+                return "unregistered";
+            }
+            return "unknown";
         }
     }
     
@@ -112,7 +116,7 @@ export class Agent {
             }
             if (error instanceof InvalidAnswerError) return;
             // Lifecycle and message persistence own their respective failure records.
-            if (error instanceof AgentLifecycleError || error instanceof AgentResponseDeliveryError) throw error;
+            if (error instanceof AgentLifecycleError || error instanceof MessageWriteError) throw error;
             this.logger?.error("agent.failed", error, completedContext());
             throw error;
         }
@@ -130,11 +134,11 @@ export class Agent {
         }
     }
 
-    onInvalidAnswer(answer: Answer, lastQuestion: Question) {
+    async onInvalidAnswer(answer: Answer, lastQuestion: Question) {
         const validationMessage = Answer.from(lastQuestion.validationErrorMessage);
         validationMessage.time.set(new Date());
         validationMessage.editedAt.set(undefined);
-        this.supporter.sendMessage(validationMessage);
+        await this.supporter.sendMessage(validationMessage);
         throw new InvalidAnswerError('validation didnt pass');
     }
 

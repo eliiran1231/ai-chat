@@ -6,7 +6,6 @@ import type {
 import type { AuthenticationService } from '../interfaces/auth/AuthenticationService.js';
 import type { BlockedUpload } from '../shared/sync/SyncState.js';
 import type { UploadResponse } from '../shared/sync/UploadResponse.js';
-import { loggerService } from './logger.service.js';
 
 const backendUrl = process.env['BACKEND_URL'] ?? 'http://localhost:3001';
 
@@ -22,31 +21,17 @@ export class PowerSyncConnector implements PowerSyncBackendConnector {
   ) {}
 
   async fetchCredentials(): Promise<PowerSyncCredentials> {
-    try {
-      const accessToken = await this.authentication.getAccessToken();
-      const response = await fetch(`${backendUrl}/api/auth/powersync-token`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (!response.ok) throw new Error(`Could not fetch PowerSync credentials (${response.status}).`);
+    const accessToken = await this.authentication.getAccessToken();
+    const response = await fetch(`${backendUrl}/api/auth/powersync-token`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!response.ok) throw new Error(`Could not fetch PowerSync credentials (${response.status}).`);
 
-      const credentials = (await response.json()) as TokenResponse;
-      return { endpoint: credentials.powersync_url, token: credentials.token };
-    } catch (error) {
-      loggerService.debug('sync.credentials_failed');
-      throw error;
-    }
+    const credentials = (await response.json()) as TokenResponse;
+    return { endpoint: credentials.powersync_url, token: credentials.token };
   }
 
   async uploadData(database: AbstractPowerSyncDatabase): Promise<void> {
-    try {
-      await this.uploadNextTransaction(database);
-    } catch (error) {
-      loggerService.debug('sync.upload_failed');
-      throw error;
-    }
-  }
-
-  private async uploadNextTransaction(database: AbstractPowerSyncDatabase): Promise<void> {
     const transaction = await database.getNextCrudTransaction();
     if (!transaction) return;
 
@@ -67,18 +52,18 @@ export class PowerSyncConnector implements PowerSyncBackendConnector {
     if (!response.ok) throw new Error(`PowerSync upload failed (${response.status}).`);
     const result = (await response.json()) as UploadResponse;
     if (result.outcome === 'accepted') {
-      this.reportBlockedUpload(undefined);
       await transaction.complete();
+      this.reportBlockedUpload(undefined);
       return;
     }
 
     const message = result.error ?? 'Unknown upload error';
     if (result.outcome === 'permanent_error') {
+      await transaction.complete();
       this.reportBlockedUpload({
         operationIds: transaction.crud.map((operation) => operation.id),
         message,
       });
-      await transaction.complete();
       return;
     }
 

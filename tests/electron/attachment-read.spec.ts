@@ -192,12 +192,12 @@ describe('attachment files', () => {
     setTrustedIpcSender(event.sender);
     const save = withIpcErrorHandling(
       () => service.saveAttachment(chatId, attachmentID, 'file.txt', new Uint8Array([1])),
-      'attachment.save_failed',
+      null,
     );
     await expect(save(event)).rejects.toBe(writeError);
     expect(log.mock.calls).toEqual([
       ['attachment.delete_failed', cleanupError, { operation: 'delete' }],
-      ['attachment.save_failed', writeError],
+      ['attachment.save_failed', writeError, { operation: 'write' }],
     ]);
   });
 });

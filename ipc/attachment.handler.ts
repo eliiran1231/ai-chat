@@ -11,7 +11,7 @@ export function registerAttachmentHandlers(): void {
     FILE_CHANNELS.save,
     withIpcErrorHandling((_event, request: SaveAttachmentRequest) =>
       attachmentService.saveAttachment(request.chatId, request.attachmentId, request.name, request.bytes),
-      'attachment.save_failed',
+      null,
     ),
   );
 

@@ -50,6 +50,17 @@ export class AttachmentService {
   }
 
   async saveAttachment(chatId: string, attachmentId: string, name: string, bytes: Uint8Array): Promise<string> {
+    try {
+      return await this.writeAttachment(chatId, attachmentId, name, bytes);
+    } catch (error) {
+      if (!(error instanceof Error && error.name === 'AbortError')) {
+        loggerService.error('attachment.save_failed', error, { operation: 'write' });
+      }
+      throw error;
+    }
+  }
+
+  private async writeAttachment(chatId: string, attachmentId: string, name: string, bytes: Uint8Array): Promise<string> {
     const attachmentDirectory = this.getAttachmentDirectory(chatId, attachmentId);
     if (this.getChatCleanup(attachmentDirectory)) throw new Error('Chat attachment cleanup in progress.');
     const key = this.getDirectoryKey(attachmentDirectory);

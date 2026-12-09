@@ -17,7 +17,7 @@ type IpcHandler<TArgs extends unknown[], TResult> = (
 
 export function withIpcErrorHandling<TArgs extends unknown[], TResult>(
   handler: IpcHandler<TArgs, TResult>,
-  failureEvent: LogEvent | null = 'ipc.failed',
+  failureEvent: LogEvent | null,
 ): IpcHandler<TArgs, Promise<TResult>> {
   return async (event, ...args) => {
     try {

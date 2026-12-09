@@ -6,8 +6,9 @@ import { AgentsService } from '../services/agents.service';
 import { ChatService } from '../services/chat.service';
 import { LoggerService } from '../services/logger.service';
 import { createChatManagerStub } from '../testing/chat-manager.stub';
-import type { AgentExecutionContext } from '../interfaces/errors/AgentExecutionContext';
-import { AgentResponseDeliveryError } from '../interfaces/errors/AgentResponseDeliveryError';
+import type { AgentExecutionContext } from '../errors/AgentExecutionContext';
+import { AgentResponseDeliveryError } from '../errors/AgentResponseDeliveryError';
+import { MessageWriteError } from '../errors/MessageWriteError';
 import { Agent } from './Agent';
 import { Chat } from './Chat';
 import { Message } from './Message';
@@ -145,7 +146,10 @@ describe('agent logging during chat operations', () => {
     });
   });
 
-  it('rejects a failed AI response delivery and leaves error logging to persistence', async () => {
+  it.each([
+    ['delivery without a persistence failure result', undefined],
+    ['an Electron-owned write failure', new MessageWriteError()],
+  ])('handles %s', async (_description, writeFailure) => {
     const { chat, supporter, logger, injector } = createChat();
     const agent = new AiAgent(Injector.create({ parent: injector, providers: [
       { provide: AiService, useValue: {
@@ -153,14 +157,24 @@ describe('agent logging during chat operations', () => {
       } },
       { provide: ChatService, useValue: {} },
     ] }));
-    const send = vi.spyOn(supporter, 'sendMessage').mockResolvedValue(false);
+    const send = vi.spyOn(supporter, 'sendMessage');
+    if (writeFailure) send.mockRejectedValue(writeFailure);
+    else send.mockResolvedValue(false);
     await supporter.setAgent(agent);
     chat.messages.set([new Message('question', { from: { type: 'client' } })]);
 
-    await expect(supporter.respond()).rejects.toBeInstanceOf(AgentResponseDeliveryError);
-    expect(send).toHaveBeenCalledExactlyOnceWith('reply');
+    if (writeFailure) {
+      await expect(supporter.respond()).rejects.toBe(writeFailure);
+      expect(logger.error).not.toHaveBeenCalled();
+    } else {
+      await expect(supporter.respond()).rejects.toBeInstanceOf(AgentResponseDeliveryError);
+      expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+        'agent.failed', expect.any(AgentResponseDeliveryError),
+        expect.objectContaining({ agent: agentName, agentPhase: 'send_response' }),
+      );
+    }
+    expect(send).toHaveBeenCalledExactlyOnceWith('reply', { throwOnFailure: true });
     expect(logger.debug).toHaveBeenCalledExactlyOnceWith('agent.started', expect.anything());
-    expect(logger.error).not.toHaveBeenCalled();
   });
 
   it('handles a detached response rejection after the agent records it once', async () => {

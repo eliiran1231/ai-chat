@@ -13,7 +13,9 @@ Call the logger with an event ID such as `logger.debug('agent.started', context)
 Record one error per failure at the boundary that owns the operation. Inner methods propagate failures. Callers handle the outcome and reserve their own error records for independent failures, such as a failed cleanup.
 
 - `Agent.requestResponse()` owns `agent.failed`. Agent implementations can set `phase` on their per-response `AgentExecutionContext`. The record includes that phase, elapsed time, and the correlation ID. `Agent.initialize()` and `Agent.destroy()` own their hook failures. `Supporter` coordinates those calls and propagates their results.
-- Electron IPC handlers own command failures. Angular presents rejected invocations or restores its previous state. Angular logs independent local failures it can identify, such as failing to read a file before invoking Electron.
+- Each IPC handler explicitly selects a failure event or passes `null` when the called operation owns reporting. The attachment service owns save failures and any independent cleanup failures. Settings update and reset handlers own rejected settings writes. Angular presents command failures and logs independent local failures.
+- Electron records failed message writes and returns a failure result. Angular distinguishes that result from exceptions while trying to send. The agent records delivery failures that fall to its response boundary, including a send refused without a write failure.
+- `DbService` reports failed sync connections and permanently blocked uploads. The PowerSync connector propagates retryable failures to the SDK, and sync state transitions describe retryable degradation.
 - The main-process startup boundary records `app.startup_failed` with the failing stage and original error. Angular's global error handler records genuinely unhandled errors. Detached callers handle failures already owned by the operation they invoke.
 - Use debug for retry attempts when the detail is useful and warning for degraded operation or fallback. Use error when the operation ultimately fails. Expected cancellations can remain silent.
 

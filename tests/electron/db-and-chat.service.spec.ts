@@ -14,6 +14,7 @@ const database = vi.hoisted(() => ({
   readLock: vi.fn(),
   writeLock: vi.fn(),
   registerListener: vi.fn(),
+  currentStatus: { connected: true },
 }));
 const listeners = vi.hoisted(() => ({ statusChanged: undefined as undefined | ((status: any) => void) }));
 
@@ -36,6 +37,7 @@ import { ChatService } from '../../services/chat.service.ts';
 import { attachmentService } from '../../services/attachment.service.js';
 import { chats, drizzleSchema } from '../../services/drizzle-schema.ts';
 import { wrapPowerSyncWithDrizzle } from '@powersync/drizzle-driver';
+import { loggerService } from '../../services/logger.service.js';
 
 const authenticated = { hasSession: () => true } as never;
 const anonymous = { hasSession: () => false } as never;
@@ -93,6 +95,54 @@ describe('DbService sync lifecycle', () => {
     await service.initialize();
 
     await expect(insertChat(service, 'offline-chat')).resolves.toBeDefined();
+  });
+
+  it('records a failed sync connection once, leaving local data available', async () => {
+    const failure = new Error('Connection failed');
+    database.connect.mockRejectedValueOnce(failure);
+    database.waitForFirstSync.mockRejectedValueOnce(failure);
+    const error = vi.spyOn(loggerService, 'error');
+    const warn = vi.spyOn(loggerService, 'warn');
+    try {
+      const service = new DbService(authenticated);
+      await service.initialize();
+
+      expect(error).toHaveBeenCalledExactlyOnceWith('sync.connect_failed', failure, {
+        previousState: 'connecting', state: 'error', connected: false,
+      });
+      expect(warn).not.toHaveBeenCalled();
+      await expect(insertChat(service, 'offline-chat')).resolves.toBeDefined();
+    } finally {
+      error.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
+  it('records a permanent upload rejection once at the sync boundary', async () => {
+    database.waitForFirstSync.mockResolvedValueOnce(undefined);
+    const error = vi.spyOn(loggerService, 'error');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ outcome: 'permanent_error', error: 'Server rejected the upload' }),
+    }));
+    try {
+      const service = new DbService({ hasSession: () => true, getAccessToken: async () => 'token' } as never);
+      await service.initialize();
+      const [connector] = database.connect.mock.calls[0];
+      const complete = vi.fn();
+      await connector.uploadData({
+        getNextCrudTransaction: async () => ({ crud: [{ id: 'operation-id' }], complete }),
+      });
+
+      expect(complete).toHaveBeenCalledOnce();
+      expect(service.getSyncState().kind).toBe('blocked');
+      expect(error).toHaveBeenCalledExactlyOnceWith('sync.upload_failed', undefined, {
+        previousState: 'connecting', state: 'blocked', connected: true,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+      error.mockRestore();
+    }
   });
 
   it('reconnects so previously queued local changes can upload', async () => {

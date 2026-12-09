@@ -1,8 +1,8 @@
 import { Injector } from "@angular/core";
 import { firstValueFrom } from "rxjs";
 import { Agent } from "../../classes/Agent";
-import type { AgentExecutionContext } from "../../interfaces/errors/AgentExecutionContext";
-import { AgentResponseDeliveryError } from "../../interfaces/errors/AgentResponseDeliveryError";
+import type { AgentExecutionContext } from "../../errors/AgentExecutionContext";
+import { AgentResponseDeliveryError } from "../../errors/AgentResponseDeliveryError";
 import { Chat } from "../../classes/Chat";
 import { Message } from "../../classes/Message";
 import { Supporter } from "../../classes/Supporter";
@@ -45,6 +45,8 @@ export class AiAgent extends Agent {
     });
 
     context.phase = "send_response";
-    if (!await this.supporter.sendMessage(aiMessage)) throw new AgentResponseDeliveryError();
+    if (!await this.supporter.sendMessage(aiMessage, { throwOnFailure: true })) {
+      throw new AgentResponseDeliveryError();
+    }
   }
 }

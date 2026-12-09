@@ -10,7 +10,7 @@ import { Answer } from '../classes/Answer';
 import { Supporter } from '../classes/Supporter';
 import { SupporterRecord } from '../interfaces/db/SupporterRecord';
 import { Agent } from '../classes/Agent';
-import { AgentLifecycleError } from '../interfaces/errors/AgentLifecycleError';
+import { AgentLifecycleError } from '../errors/AgentLifecycleError';
 import { ChatRecord } from '../interfaces/db/ChatRecord';
 import { Uuid } from '../../shared/Uuid';
 import { SqliteManager } from '../chat-managers/SqliteManager';

@@ -92,12 +92,12 @@ async function getBasicInfo(): Promise<{
 }
 
 function registerSystemHandlers(): void {
-  ipcMain.handle('system:getBasicInfo', withIpcErrorHandling(getBasicInfo));
+  ipcMain.handle('system:getBasicInfo', withIpcErrorHandling(getBasicInfo, 'ipc.failed'));
   ipcMain.handle(
     'system:shouldShowNotifications',
-    withIpcErrorHandling(() => (mainWindow?.isMinimized() || !mainWindow?.isVisible()) ?? false),
+    withIpcErrorHandling(() => (mainWindow?.isMinimized() || !mainWindow?.isVisible()) ?? false, 'ipc.failed'),
   );
-  ipcMain.handle('system:getAppVersion', withIpcErrorHandling(() => app.getVersion()));
+  ipcMain.handle('system:getAppVersion', withIpcErrorHandling(() => app.getVersion(), 'ipc.failed'));
 }
 
 function createTray(): void {
