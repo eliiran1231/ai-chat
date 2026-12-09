@@ -1,6 +1,6 @@
 import { Injector } from "@angular/core";
-import type { LogAttributes } from "../../../shared/logging/log-entry";
 import { Agent } from "../../classes/Agent";
+import type { AgentExecutionContext } from "../../interfaces/errors/AgentExecutionContext";
 import { Chat } from "../../classes/Chat";
 import { Question } from "../../classes/Question";
 import { Supporter } from "../../classes/Supporter";
@@ -81,9 +81,10 @@ export class MockAgent extends Agent {
     }
   }
 
-  override async respond(context?: LogAttributes): Promise<void> {
+  override async respond(context: AgentExecutionContext): Promise<void> {
     super.respond(context);
     if (!this.lastQuestion) return;
+    context.phase = "send_response";
     if (this.lastMessage instanceof Question) {
       await this.supporter.sendMessage('a supporter will get back to you on that');
       return;

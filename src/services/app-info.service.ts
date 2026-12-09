@@ -1,7 +1,7 @@
 import { LoggerService } from './logger.service';
 import { Injectable, computed, inject, signal } from '@angular/core';
 
-import { ElectronService } from './electron.service';
+import { ElectronInvocationError, ElectronService } from './electron.service';
 
 const FALLBACK_VERSION = '';
 
@@ -27,7 +27,7 @@ export class AppInfoService {
     try {
       this.loadedVersion.set(await this.electronService.invoke<string>('system:getAppVersion'));
     } catch (error) {
-      this.logger.error('ui.app_info_failed', error);
+      if (!(error instanceof ElectronInvocationError)) this.logger.error('ui.app_info_failed', error);
     }
   }
 }

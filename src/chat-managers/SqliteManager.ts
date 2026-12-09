@@ -8,6 +8,7 @@ import { SqliteProvider } from '../chat-providers/SqliteProvider';
 import { AcceptedEditCandidate } from '../classes/Proposals';
 import { Unsent } from '../app/types/Unsent';
 import { AttachmentService } from '../services/attachment.service';
+import { ElectronInvocationError } from '../services/electron.service';
 
 const isUUID = (attachmentID: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(attachmentID);
@@ -62,7 +63,9 @@ export class SqliteManager extends ChatManager {
       }
       return MessageStatus.Sent;
     } catch (error) {
-      this.logger?.error('ui.chat_operation_failed', error, { operation: 'send' });
+      if (!(error instanceof ElectronInvocationError)) {
+        this.logger?.error('ui.chat_operation_failed', error, { operation: 'send' });
+      }
       return MessageStatus.Failed;
     }
   }
@@ -77,7 +80,9 @@ export class SqliteManager extends ChatManager {
         ? MessageStatus.Sent
         : MessageStatus.Failed;
     } catch (error) {
-      this.logger?.error('ui.chat_operation_failed', error, { operation: 'edit' });
+      if (!(error instanceof ElectronInvocationError)) {
+        this.logger?.error('ui.chat_operation_failed', error, { operation: 'edit' });
+      }
       return MessageStatus.Failed;
     }
   }
@@ -92,7 +97,9 @@ export class SqliteManager extends ChatManager {
         ? MessageStatus.Sent
         : MessageStatus.Failed;
     } catch (error) {
-      this.logger?.error('ui.chat_operation_failed', error, { operation: 'delete' });
+      if (!(error instanceof ElectronInvocationError)) {
+        this.logger?.error('ui.chat_operation_failed', error, { operation: 'delete' });
+      }
       return MessageStatus.Failed;
     }
   }

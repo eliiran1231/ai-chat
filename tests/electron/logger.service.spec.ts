@@ -28,9 +28,10 @@ describe('structured logging', () => {
     logger.debug('app.started');
     logger.info('attachment.saved', { operation: 'save', sizeBytes: 123 });
     logger.warn('database.invalid_data', { field: 'sender' });
-    logger.error('database.init_failed', new TypeError('secret=ABC123'));
+    logger.error('app.startup_failed', new TypeError('secret=ABC123'), { startupStage: 'database' });
     const rendererEntry = createLogEntry('INFO', 'agent.completed', {
       agent: 'AiAgent',
+      agentPhase: 'response_processing',
       durationMs: 12,
       correlationId: 'f9c535b9-9100-4d73-9e03-813d1035f2a8',
     })!;
@@ -50,6 +51,7 @@ describe('structured logging', () => {
       environment: 'test',
     });
     expect(records[3].error).toMatchObject({ name: 'TypeError', message: 'Operation raised a type error.' });
+    expect(records[3].attributes).toEqual({ startupStage: 'database' });
     expect(records[4]).toMatchObject({ source: 'angular.agent', attributes: rendererEntry.attributes });
     expect(new Set(records.map((record) => record.sessionId)).size).toBe(1);
     expect(records[0].sessionId).toMatch(/^[\da-f-]{36}$/);

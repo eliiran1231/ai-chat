@@ -5,7 +5,7 @@ import DOMPurify from 'dompurify';
 import { Chat } from '../classes/Chat';
 import { Message } from '../classes/Message';
 import { NotificationSettingsService, NotificationSound } from './notification-settings.service';
-import { ElectronService } from './electron.service';
+import { ElectronInvocationError, ElectronService } from './electron.service';
 import { LanguageService } from './language.service';
 
 @Injectable({
@@ -115,7 +115,7 @@ export class AppNotificationService {
     try {
       return await this.electronService.invoke<boolean>('system:shouldShowNotifications');
     } catch (error) {
-      this.logger.error('ui.notifications_failed', error);
+      if (!(error instanceof ElectronInvocationError)) this.logger.error('ui.notifications_failed', error);
       return document.visibilityState !== 'visible';
     }
   }

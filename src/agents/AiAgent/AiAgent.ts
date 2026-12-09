@@ -1,7 +1,8 @@
 import { Injector } from "@angular/core";
 import { firstValueFrom } from "rxjs";
-import type { LogAttributes } from "../../../shared/logging/log-entry";
 import { Agent } from "../../classes/Agent";
+import type { AgentExecutionContext } from "../../interfaces/errors/AgentExecutionContext";
+import { AgentResponseDeliveryError } from "../../interfaces/errors/AgentResponseDeliveryError";
 import { Chat } from "../../classes/Chat";
 import { Message } from "../../classes/Message";
 import { Supporter } from "../../classes/Supporter";
@@ -26,28 +27,24 @@ export class AiAgent extends Agent {
     }
   }
 
-  override async respond(context?: LogAttributes): Promise<void> {
+  override async respond(context: AgentExecutionContext): Promise<void> {
     super.respond(context);
     const lastMessage = this.chat.messages().at(-1) as Message;
-    const response = await firstValueFrom(this.aiService.sendMessage(lastMessage.value())).catch((error: unknown) => {
-      this.logger?.error("agent.provider_failed", error, context);
-      throw error;
+    context.phase = "provider_request";
+    const response = await firstValueFrom(this.aiService.sendMessage(lastMessage.value()));
+
+    context.phase = "response_processing";
+    const aiMessage: unknown = response?.choices?.[0]?.message?.content;
+    if (typeof response?.model !== "string" || typeof aiMessage !== "string") {
+      throw new Error("Invalid AI provider response.");
+    }
+    this.chat.name.set(response.model);
+    this.chat.avatar.set({
+      type: 'text',
+      value: response.model.slice(0, 2).toUpperCase(),
     });
 
-    try {
-      const aiMessage: unknown = response?.choices?.[0]?.message?.content;
-      if (typeof response?.model !== "string" || typeof aiMessage !== "string") {
-        throw new Error("Invalid AI provider response.");
-      }
-      this.chat.name.set(response.model);
-      this.chat.avatar.set({
-        type: 'text',
-        value: response.model.slice(0, 2).toUpperCase(),
-      });
-      if (!await this.supporter.sendMessage(aiMessage)) throw new Error("AI response could not be saved.");
-    } catch (error) {
-      this.logger?.error("agent.response_failed", error, context);
-      throw error;
-    }
+    context.phase = "send_response";
+    if (!await this.supporter.sendMessage(aiMessage)) throw new AgentResponseDeliveryError();
   }
 }

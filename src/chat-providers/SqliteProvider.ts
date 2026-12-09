@@ -10,6 +10,7 @@ import { Answer } from '../classes/Answer';
 import { Supporter } from '../classes/Supporter';
 import { SupporterRecord } from '../interfaces/db/SupporterRecord';
 import { Agent } from '../classes/Agent';
+import { AgentLifecycleError } from '../interfaces/errors/AgentLifecycleError';
 import { ChatRecord } from '../interfaces/db/ChatRecord';
 import { Uuid } from '../../shared/Uuid';
 import { SqliteManager } from '../chat-managers/SqliteManager';
@@ -19,6 +20,7 @@ import { PowerSyncConnectComponent } from '../app/powersync-connect-component/po
 import { SqliteMessagesSource } from '../message-sources/SqliteMessagesSource';
 import type { CommitMessageInput } from '../interfaces/db/CommitMessageInput';
 import { LoggerService } from '../services/logger.service';
+import { ElectronInvocationError } from '../services/electron.service';
 
 @Injectable({
   providedIn: 'root',
@@ -89,7 +91,9 @@ export class SqliteProvider implements ChatProvider {
     message.status.set(record.status);
     message.editable.set(record.editable);
     message.deletable.set(record.deletable);
-    message.setSaveChangesHandler((target) => void this.commitMessageChanges(target));
+    message.setSaveChangesHandler((target) => {
+      void this.commitMessageChanges(target).catch(this.reportBackgroundSaveFailure);
+    });
   }
 
   private serializeSender(message: Message): MessageSenderRecord | undefined {
@@ -137,7 +141,7 @@ export class SqliteProvider implements ChatProvider {
     };
   }
 
-  commitChatChanges(chat: Chat): Promise<boolean> {
+  async commitChatChanges(chat: Chat): Promise<boolean> {
     return this.dbService.commitChat({
       id: chat.id(),
       name: chat.name(),
@@ -184,7 +188,9 @@ export class SqliteProvider implements ChatProvider {
       const { index, chat, error } = await Promise.race(pending.values());
       pending.delete(index);
       if (chat) yield chat;
-      else this.logger.error('ui.chats_load_failed', error, { operation: 'load' });
+      else if (!(error instanceof AgentLifecycleError || error instanceof ElectronInvocationError)) {
+        this.logger.error('ui.chats_load_failed', error, { operation: 'load' });
+      }
     }
   }
 
@@ -243,12 +249,14 @@ export class SqliteProvider implements ChatProvider {
       avatarRing: record.avatarRing,
       tipLabel: record.tipLabel,
     });
-    chat.setSaveChangesHandler((target) => void this.commitChatChanges(target));
+    chat.setSaveChangesHandler((target) => {
+      void this.commitChatChanges(target).catch(this.reportBackgroundSaveFailure);
+    });
     chat.loader.addSource(
       new SqliteMessagesSource(
         chat,
         this.dbService,
-        this.commitMessageChanges.bind(this),
+        (message) => this.commitMessageChanges(message).catch(this.reportBackgroundSaveFailure),
         this.agentsService,
         this.logger,
       ),
@@ -262,11 +270,16 @@ export class SqliteProvider implements ChatProvider {
           agentName: agent.name,
         });
       } catch (error) {
-        this.logger.error('ui.chat_operation_failed', error, { operation: 'update' });
-        throw error;
+        this.reportBackgroundSaveFailure(error);
       }
     });
     await supporter.setAgent(initialAgent, isNewChat);
     return chat;
   }
+
+  private readonly reportBackgroundSaveFailure = (error: unknown): void => {
+    if (!(error instanceof ElectronInvocationError)) {
+      this.logger.error('ui.chat_operation_failed', error, { operation: 'update' });
+    }
+  };
 }

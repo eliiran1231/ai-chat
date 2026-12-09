@@ -44,14 +44,9 @@ export class ServerAuthenticationService implements AuthenticationService {
   }
 
   async login(credentials: AuthCredentials): Promise<AuthUser> {
-    try {
-      const user = await this.createSession('/api/auth/login', credentials);
-      loggerService.info('auth.login', { authenticated: true });
-      return user;
-    } catch (error) {
-      loggerService.error('auth.login_failed', error);
-      throw error;
-    }
+    const user = await this.createSession('/api/auth/login', credentials);
+    loggerService.info('auth.login', { authenticated: true });
+    return user;
   }
 
   async logout(): Promise<void> {
@@ -91,10 +86,6 @@ export class ServerAuthenticationService implements AuthenticationService {
     if (!this.refreshToken) throw new Error('The user is not authenticated.');
 
     this.refreshPromise ??= this.refreshAccessToken()
-      .catch((error) => {
-        loggerService.error('auth.refresh_failed', error);
-        throw error;
-      })
       .finally(() => {
         this.refreshPromise = undefined;
       });
@@ -151,7 +142,7 @@ export class ServerAuthenticationService implements AuthenticationService {
       );
       this.user = stored.user;
     } catch (error) {
-      loggerService.error('auth.restore_failed', error);
+      loggerService.warn('auth.restore_failed');
       this.clearSession();
     }
   }

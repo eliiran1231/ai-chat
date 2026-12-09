@@ -1,10 +1,16 @@
 ﻿import { Injector } from '@angular/core';
+import { of } from 'rxjs';
+import { AiAgent } from '../agents/AiAgent/AiAgent';
+import { AiService } from '../services/ai.service';
 import { AgentsService } from '../services/agents.service';
+import { ChatService } from '../services/chat.service';
 import { LoggerService } from '../services/logger.service';
 import { createChatManagerStub } from '../testing/chat-manager.stub';
-import type { LogAttributes } from '../../shared/logging/log-entry';
+import type { AgentExecutionContext } from '../interfaces/errors/AgentExecutionContext';
+import { AgentResponseDeliveryError } from '../interfaces/errors/AgentResponseDeliveryError';
 import { Agent } from './Agent';
 import { Chat } from './Chat';
+import { Message } from './Message';
 import { Supporter } from './Supporter';
 
 const agentName = 'SupportDeskAgent';
@@ -14,7 +20,7 @@ class TestAgent extends Agent {
     return super.init(chat, supporter, isNewChat);
   }
 
-  override respond(context?: LogAttributes): void | Promise<void> {
+  override respond(context: AgentExecutionContext): void | Promise<void> {
     return super.respond(context);
   }
 }
@@ -60,7 +66,7 @@ describe('agent logging during chat operations', () => {
     const agent = new TestAgent(injector);
     const initFailure = new Error('Could not initialize agent');
     vi.spyOn(agent, 'init').mockRejectedValueOnce(initFailure);
-    await expect(supporter.setAgent(agent)).rejects.toBe(initFailure);
+    await expect(supporter.setAgent(agent)).rejects.toMatchObject({ hook: 'init', cause: initFailure });
     expect(logger.error).toHaveBeenCalledWith('agent.init_failed', initFailure, { agent: agentName });
     expect(logger.info).not.toHaveBeenCalled();
 
@@ -68,7 +74,7 @@ describe('agent logging during chat operations', () => {
     vi.spyOn(agent, 'onDestroy').mockRejectedValueOnce(destroyFailure);
     const next = new TestAgent(injector);
     const initialize = vi.spyOn(next, 'init');
-    await expect(supporter.setAgent(next)).rejects.toBe(destroyFailure);
+    await expect(supporter.setAgent(next)).rejects.toMatchObject({ hook: 'destroy', cause: destroyFailure });
     expect(initialize).not.toHaveBeenCalled();
     expect(logger.error).toHaveBeenCalledWith('agent.destroy_failed', destroyFailure, { agent: agentName });
   });
@@ -82,13 +88,15 @@ describe('agent logging during chat operations', () => {
     await supporter.setAgent(agent);
 
     await expect(chat.user.ask('Private message')).resolves.toBe(true);
-    const [context] = respond.mock.calls[0];
-    expect(context).toEqual({ agent: agentName, correlationId: expect.stringMatching(/^[\da-f-]{36}$/) });
-    expect(logger.debug).toHaveBeenCalledExactlyOnceWith('agent.started', context);
+    const [{ agent: name, correlationId, phase }] = respond.mock.calls[0];
+    expect(phase).toBe('respond');
+    const attributes = { agent: name, correlationId };
+    expect(attributes).toEqual({ agent: agentName, correlationId: expect.stringMatching(/^[\da-f-]{36}$/) });
+    expect(logger.debug).toHaveBeenCalledExactlyOnceWith('agent.started', attributes);
 
     finishResponse();
     await vi.waitFor(() => expect(logger.debug).toHaveBeenNthCalledWith(2,
-      'agent.completed', { ...context, durationMs: expect.any(Number) },
+      'agent.completed', { ...attributes, agentPhase: phase, durationMs: expect.any(Number) },
     ));
     expect(JSON.stringify(logger.debug.mock.calls)).not.toContain('Private message');
   });
@@ -103,7 +111,6 @@ describe('agent logging during chat operations', () => {
 
   it('warns when the agent has nothing to respond to', async () => {
     const { supporter, logger, injector } = createChat();
-    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await supporter.setAgent(new TestAgent(injector));
 
     await expect(supporter.respond()).resolves.toBeUndefined();
@@ -112,9 +119,9 @@ describe('agent logging during chat operations', () => {
     expect(logger.debug).toHaveBeenCalledExactlyOnceWith('agent.started', context);
     expect(logger.warn).toHaveBeenCalledExactlyOnceWith('agent.invalid_state', {
       ...context,
+      agentPhase: 'respond',
       durationMs: expect.any(Number),
     });
-    expect(consoleWarn).toHaveBeenCalledOnce();
     expect(logger.error).not.toHaveBeenCalled();
   });
 
@@ -122,7 +129,10 @@ describe('agent logging during chat operations', () => {
     const { supporter, logger, injector } = createChat();
     const agent = new TestAgent(injector);
     const failure = new Error('Provider failed');
-    vi.spyOn(agent, 'respond').mockRejectedValueOnce(failure);
+    vi.spyOn(agent, 'respond').mockImplementation(async (context) => {
+      context.phase = 'response_processing';
+      throw failure;
+    });
     await supporter.setAgent(agent);
 
     await expect(supporter.respond()).rejects.toBe(failure);
@@ -130,7 +140,39 @@ describe('agent logging during chat operations', () => {
     expect(logger.debug).toHaveBeenCalledExactlyOnceWith('agent.started', context);
     expect(logger.error).toHaveBeenCalledExactlyOnceWith('agent.failed', failure, {
       ...context,
+      agentPhase: 'response_processing',
       durationMs: expect.any(Number),
     });
+  });
+
+  it('rejects a failed AI response delivery and leaves error logging to persistence', async () => {
+    const { chat, supporter, logger, injector } = createChat();
+    const agent = new AiAgent(Injector.create({ parent: injector, providers: [
+      { provide: AiService, useValue: {
+        sendMessage: () => of({ model: 'model', choices: [{ message: { content: 'reply' } }] }),
+      } },
+      { provide: ChatService, useValue: {} },
+    ] }));
+    const send = vi.spyOn(supporter, 'sendMessage').mockResolvedValue(false);
+    await supporter.setAgent(agent);
+    chat.messages.set([new Message('question', { from: { type: 'client' } })]);
+
+    await expect(supporter.respond()).rejects.toBeInstanceOf(AgentResponseDeliveryError);
+    expect(send).toHaveBeenCalledExactlyOnceWith('reply');
+    expect(logger.debug).toHaveBeenCalledExactlyOnceWith('agent.started', expect.anything());
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('handles a detached response rejection after the agent records it once', async () => {
+    const { chat, supporter, logger, injector } = createChat();
+    const agent = new TestAgent(injector);
+    const failure = new Error('Operation failed');
+    vi.spyOn(agent, 'respond').mockRejectedValueOnce(failure);
+    await supporter.setAgent(agent);
+
+    await expect(chat.user.ask('Start a response')).resolves.toBe(true);
+    await vi.waitFor(() => expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      'agent.failed', failure, expect.objectContaining({ agent: agentName, agentPhase: 'respond' }),
+    ));
   });
 });

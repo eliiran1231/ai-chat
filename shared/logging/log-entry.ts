@@ -21,7 +21,6 @@ const events = {
   'logging.export_failed': ['OTLP log export failed.', 'electron.logging'],
   'logging.export_stop_failed': ['Could not shut down remote logging cleanly.', 'electron.logging'],
   'database.initialized': ['Database initialized.', 'electron.database'],
-  'database.init_failed': ['Database initialization failed.', 'electron.database'],
   'database.close_failed': ['Database shutdown failed.', 'electron.database'],
   'database.worker_failed': ['PowerSync database worker failed.', 'electron.database'],
   'database.invalid_data': ['Invalid persisted database field.', 'electron.database'],
@@ -34,7 +33,6 @@ const events = {
   'auth.initialized': ['Authentication initialized.', 'electron.auth'],
   'auth.login': ['Login succeeded.', 'electron.auth'],
   'auth.login_failed': ['Login failed.', 'electron.auth'],
-  'auth.refresh_failed': ['Session token refresh failed.', 'electron.auth'],
   'auth.logout': ['Session cleared during logout.', 'electron.auth'],
   'auth.logout_failed': ['Server session revocation failed.', 'electron.auth'],
   'auth.restore_failed': ['Could not restore the authentication session.', 'electron.auth'],
@@ -69,8 +67,6 @@ const events = {
   'agent.completed': ['Agent execution completed.', 'angular.agent'],
   'agent.failed': ['Agent execution failed.', 'angular.agent'],
   'agent.invalid_state': ['Agent cannot respond in its current state.', 'angular.agent'],
-  'agent.provider_failed': ['AI provider request failed.', 'angular.agent'],
-  'agent.response_failed': ['AI response processing failed.', 'angular.agent'],
 } as const;
 
 export type LogEvent = keyof typeof events;
@@ -79,9 +75,16 @@ export const describeLogEvent = (event: LogEvent) => events[event];
 const syncStates = ['local-only', 'connecting', 'syncing', 'online', 'offline', 'blocked', 'error', 'authentication-required'] as const;
 const operations = ['read', 'write', 'save', 'cancel', 'load', 'reset', 'update', 'list', 'delete', 'send', 'edit'] as const;
 const databaseFields = ['attachment', 'avatar', 'sender', 'answer_selection_mode', 'possible_answers', 'validator_spec'] as const;
+const agentPhases = ['respond', 'provider_request', 'response_processing', 'send_response', 'flow_dispatch'] as const;
+const startupStages = ['electron_ready', 'logging', 'authentication', 'database', 'settings', 'ipc', 'window', 'tray'] as const;
+
+export type AgentExecutionPhase = (typeof agentPhases)[number];
+export type StartupStage = (typeof startupStages)[number];
 
 export interface LogAttributes {
   agent?: string;
+  agentPhase?: AgentExecutionPhase;
+  startupStage?: StartupStage;
   correlationId?: string;
   durationMs?: number;
   sizeBytes?: number;
@@ -104,6 +107,8 @@ const integer = (max: number, min = 0): Check =>
 const isBoolean: Check = (value) => typeof value === 'boolean';
 const attributeChecks: Record<keyof LogAttributes, Check> = {
   agent: (value) => typeof value === 'string' && value.length > 0 && value.length <= 64,
+  agentPhase: oneOf(agentPhases),
+  startupStage: oneOf(startupStages),
   correlationId: (value) => typeof value === 'string' && value.length === 36 &&
     /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value),
   durationMs: integer(86_400_000),

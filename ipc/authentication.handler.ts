@@ -32,7 +32,7 @@ export function registerAuthenticationHandlers(): void {
       dbService.startSync();
       await dbService.waitForInitialSync();
       return user;
-    }, 'ipc.auth_failed'),
+    }, 'auth.login_failed'),
   );
   ipcMain.handle(
     AUTH_CHANNELS.getCurrentUser,

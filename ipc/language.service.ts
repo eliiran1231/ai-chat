@@ -70,8 +70,8 @@ export async function getAllLanguages(): Promise<LanguageFile[]> {
 
       codes.add(parsed.code);
       loaded.push(parsed);
-    } catch (error) {
-      loggerService.error('language.invalid', error);
+    } catch {
+      loggerService.warn('language.invalid');
     }
   }
 

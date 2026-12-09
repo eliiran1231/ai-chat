@@ -8,7 +8,11 @@ import { Subscription } from "rxjs";
 import { AgentsService } from "../services/agents.service";
 import { MessageStatus } from "../enums/MessagesStatus";
 import { LoggerService } from "../services/logger.service";
-import { LogAttributes } from "../../shared/logging/log-entry";
+import type { AgentExecutionContext } from "../interfaces/errors/AgentExecutionContext";
+import { AgentLifecycleError } from "../interfaces/errors/AgentLifecycleError";
+import { AgentResponseDeliveryError } from "../interfaces/errors/AgentResponseDeliveryError";
+import { InvalidAnswerError } from "../interfaces/errors/InvalidAnswerError";
+import { NoMessageToRespondError } from "../interfaces/errors/NoMessageToRespondError";
 
 export class Agent {
     chat!: Chat;
@@ -29,8 +33,13 @@ export class Agent {
         this._name = name;
     }
     get name(): string {
-        if(!this._name) this._name = this.agentService.getAgentName(this);
-        return this._name;
+        try {
+            if(!this._name) this._name = this.agentService.getAgentName(this);
+            return this._name;
+        }
+        catch {
+            return "unregistered";
+        }
     }
     
     constructor(injector: Injector) {
@@ -65,7 +74,7 @@ export class Agent {
             this.logger?.info("agent.initialized", { agent: this.name });
         } catch (error) {
             this.logger?.error("agent.init_failed", error, { agent: this.name });
-            throw error;
+            throw new AgentLifecycleError("init", error);
         }
     }
 
@@ -80,31 +89,40 @@ export class Agent {
 
     async requestResponse(): Promise<void> {
         const started = performance.now();
-        const context = { 
-            agent: this.name, 
-            correlationId: crypto.randomUUID()
+        const context: AgentExecutionContext = {
+            agent: this.name,
+            correlationId: crypto.randomUUID(),
+            phase: "respond",
         };
-        const getCurrentContext = () => ({...context, durationMs: Math.round(performance.now() - started)});
+        const { agent, correlationId } = context;
+        const completedContext = () => ({
+            agent,
+            correlationId,
+            agentPhase: context.phase,
+            durationMs: Math.round(performance.now() - started),
+        });
         try {
-            this.logger?.debug("agent.started", context);
+            this.logger?.debug("agent.started", { agent, correlationId });
             await this.respond(context);
-            this.logger?.debug("agent.completed", getCurrentContext());
-        } catch (error: any) {
-            if (error.message === 'respond was called but there is nothing to respond to') {
-                this.logger?.warn("agent.invalid_state", getCurrentContext());
-                console.warn(error.message);
+            this.logger?.debug("agent.completed", completedContext());
+        } catch (error) {
+            if (error instanceof NoMessageToRespondError) {
+                this.logger?.warn("agent.invalid_state", completedContext());
                 return;
             }
-            this.logger?.error("agent.failed", error, getCurrentContext());
+            if (error instanceof InvalidAnswerError) return;
+            // Lifecycle and message persistence own their respective failure records.
+            if (error instanceof AgentLifecycleError || error instanceof AgentResponseDeliveryError) throw error;
+            this.logger?.error("agent.failed", error, completedContext());
             throw error;
         }
     }
 
-    protected respond(context?: LogAttributes): void | Promise<void> {
+    protected respond(_context: AgentExecutionContext): void | Promise<void> {
         const lastMessage = this.chat.messages().at(-1);
         this.lastMessage = lastMessage;
         if (!lastMessage || lastMessage.from()?.type === "supporter") {
-            throw new Error('respond was called but there is nothing to respond to');
+            throw new NoMessageToRespondError('respond was called but there is nothing to respond to');
         }
         lastMessage.status.set(MessageStatus.Read);
         if (this.lastQuestion && lastMessage instanceof Answer && !this.lastQuestion.isAnswerValid(lastMessage)) {
@@ -117,7 +135,7 @@ export class Agent {
         validationMessage.time.set(new Date());
         validationMessage.editedAt.set(undefined);
         this.supporter.sendMessage(validationMessage);
-        throw new Error('validation didnt pass');
+        throw new InvalidAnswerError('validation didnt pass');
     }
 
     private joinedAnswer(answer: Answer | readonly Answer[]): Answer {
@@ -154,7 +172,12 @@ export class Agent {
         this.lastMessage = this.chat.messages().at(-1);
         const sender = this.findLastSupporterMessage(this.chat.messages())?.from();
         if (!sender?.senderClass || sender.senderClass === this.constructor) return; 
-        await this.supporter.setAgent(this.agentService.getAgentByClass(sender.senderClass));
+        const agent = this.agentService.getAgentByClass(sender.senderClass);
+        try {
+            await this.supporter.setAgent(agent);
+        } catch (error) {
+            if (!(error instanceof AgentLifecycleError)) throw error;
+        }
     }
 
     onMessagesEdited(messages: readonly Message[]): void | Promise<void> {
@@ -168,7 +191,7 @@ export class Agent {
             this.logger?.info("agent.destroyed", { agent: this.name });
         } catch (error) {
             this.logger?.error("agent.destroy_failed", error, { agent: this.name });
-            throw error;
+            throw new AgentLifecycleError("destroy", error);
         }
     }
 

@@ -13,6 +13,8 @@ vi.mock('../../services/file-explorer.service.js', () =>
 import { AttachmentService } from '../../services/attachment.service.ts';
 import { fileExplorerService } from '../../services/file-explorer.service.ts';
 import { loggerService } from '../../services/logger.service.js';
+import { rendererEntryUrl, setTrustedIpcSender, withIpcErrorHandling } from '../../ipc/ipc-handler.ts';
+import type { IpcMainInvokeEvent } from 'electron';
 
 describe('attachment files', () => {
   let root: string;
@@ -34,6 +36,7 @@ describe('attachment files', () => {
   });
 
   afterEach(async () => {
+    setTrustedIpcSender(null);
     vi.restoreAllMocks();
     const temporaryBase = path.resolve('tmp');
     if (path.dirname(root) !== temporaryBase || !path.basename(root).startsWith('attachment-read-')) {
@@ -184,9 +187,17 @@ describe('attachment files', () => {
     vi.spyOn(fileExplorerService, 'deleteDirectory').mockRejectedValue(cleanupError);
     const log = vi.spyOn(loggerService, 'error').mockImplementation(() => {});
 
-    await expect(service.saveAttachment(chatId, attachmentID, 'file.txt', new Uint8Array([1])))
-      .rejects.toBe(writeError);
-    expect(log).toHaveBeenNthCalledWith(1, 'attachment.save_failed', writeError, { operation: 'write' });
-    expect(log).toHaveBeenNthCalledWith(2, 'attachment.delete_failed', cleanupError, { operation: 'delete' });
+    const frame = { url: rendererEntryUrl };
+    const event = { senderFrame: frame, sender: { mainFrame: frame } } as IpcMainInvokeEvent;
+    setTrustedIpcSender(event.sender);
+    const save = withIpcErrorHandling(
+      () => service.saveAttachment(chatId, attachmentID, 'file.txt', new Uint8Array([1])),
+      'attachment.save_failed',
+    );
+    await expect(save(event)).rejects.toBe(writeError);
+    expect(log.mock.calls).toEqual([
+      ['attachment.delete_failed', cleanupError, { operation: 'delete' }],
+      ['attachment.save_failed', writeError],
+    ]);
   });
 });

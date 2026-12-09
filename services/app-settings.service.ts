@@ -76,7 +76,7 @@ export class AppSettingsService {
       const code = isRecord(error) ? error['code'] : undefined;
 
       if (code !== 'ENOENT') {
-        loggerService.error('settings.load_failed', error, { operation: 'load' });
+        loggerService.warn('settings.load_failed', { operation: 'load' });
       }
 
       this.generalSettings = { ...DEFAULT_GENERAL_SETTINGS };
@@ -90,14 +90,9 @@ export class AppSettingsService {
 
   private queueUpdate(update: () => void): Promise<GeneralSettings> {
     const result = this.pendingWrite.then(async () => {
-      try {
-        update();
-        await this.save();
-        return this.getGeneralSettings();
-      } catch (error) {
-        loggerService.error('settings.save_failed', error, { operation: 'write' });
-        throw error;
-      }
+      update();
+      await this.save();
+      return this.getGeneralSettings();
     });
 
     this.pendingWrite = result.then(

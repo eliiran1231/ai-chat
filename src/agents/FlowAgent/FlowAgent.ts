@@ -1,13 +1,15 @@
 import { Injector } from "@angular/core";
 import { ActorRefFrom, createActor } from "xstate";
 import { Agent } from "../../classes/Agent";
+import type { AgentExecutionContext } from "../../interfaces/errors/AgentExecutionContext";
+import { AgentLifecycleError } from "../../interfaces/errors/AgentLifecycleError";
 import { Answer } from "../../classes/Answer";
 import { Chat } from "../../classes/Chat";
 import { Question } from "../../classes/Question";
 import { Supporter } from "../../classes/Supporter";
 import { MockAgent } from "../MockAgent/MockAgent";
 import { mockFlowMachine } from "./mockFlow.machine";
-import type { LogAttributes } from "../../../shared/logging/log-entry";
+import { ElectronInvocationError } from "../../services/electron.service";
 
 
 export class FlowAgent extends Agent {
@@ -50,15 +52,18 @@ export class FlowAgent extends Agent {
             snapshot: supporter.context.context && supporter.context
         });
         this.actor.subscribe((state) => {
-            void this.supporter.setContext(state.toJSON());
+            void this.supporter.setContext(state.toJSON()).catch((error: unknown) => {
+                if (!(error instanceof ElectronInvocationError)) throw error;
+            });
         });
         this.actor.start();
     }
 
-    override async respond(context?: LogAttributes): Promise<void> {
+    override async respond(context: AgentExecutionContext): Promise<void> {
         super.respond(context);
         if (!this.lastMessage) return;
 
+        context.phase = "flow_dispatch";
         this.actor.send({
             type: this.lastMessage instanceof Question ? "QUESTION" : "ANSWER",
             value: this.lastMessage.value(),
@@ -83,7 +88,9 @@ export class FlowAgent extends Agent {
     }
     finish(ctx: any) {
         this.supporter.answer(`Nice to meet you ${ctx.context.name}, age ${ctx.context.age}`);
-        this.supporter.setAgent(new MockAgent(this.injector));
+        void this.supporter.setAgent(new MockAgent(this.injector)).catch((error: unknown) => {
+            if (!(error instanceof AgentLifecycleError)) throw error;
+        });
     }
     isInvalidAnswer() {
         if (!this.lastQuestion || !(this.lastMessage instanceof Answer)) return false;

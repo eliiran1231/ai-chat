@@ -19,6 +19,7 @@ import { registerLoggerHandlers } from './ipc/logger.handler.js';
 import { rendererEntryUrl, setTrustedIpcSender, withIpcErrorHandling } from './ipc/ipc-handler.js';
 import { loggerService } from './services/logger.service.js';
 import values from './shared/environments/dev/values.json' with { type: 'json' };
+import type { StartupStage } from './shared/logging/log-entry.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -133,9 +134,10 @@ async function createWindow(): Promise<void> {
     },
   });
   mainWindow = win;
+  let loaded = false;
   setTrustedIpcSender(win.webContents);
   win.webContents.on('render-process-gone', (_event, details) => {
-    if (!isQuitting && details.reason !== 'clean-exit') {
+    if (loaded && !isQuitting && details.reason !== 'clean-exit') {
       loggerService.error('window.renderer_gone');
     }
   });
@@ -179,21 +181,20 @@ async function createWindow(): Promise<void> {
 
   try {
     await win.loadURL(rendererEntryUrl);
+    loaded = true;
     loggerService.info('window.created');
   } catch (error) {
-    if (!win.isDestroyed()) win.destroy();
-    throw error;
+    try {
+      if (!win.isDestroyed()) win.destroy();
+    } finally {
+      throw error;
+    }
   }
 }
 
 function bootstrap(): void {
-  const loggingReady = loggerService.initialize({
-    userData: app.getPath('userData'),
-    version: app.getVersion(),
-    environment: app.isPackaged ? 'production' : 'development',
-    remote: values.logging.enabled === true ? values.logging : undefined,
-  });
   let quitFinished = false;
+  let startupStage: StartupStage = 'logging';
 
   app.on('second-instance', () => {
     // Only reveal an existing window. While the first instance is still starting up it has no
@@ -203,15 +204,26 @@ function bootstrap(): void {
     }
   });
 
-  const startup = app.whenReady().then(async () => {
-    await loggingReady;
+  const startup = (async () => {
+    await loggerService.initialize({
+      userData: app.getPath('userData'),
+      version: app.getVersion(),
+      environment: app.isPackaged ? 'production' : 'development',
+      remote: values.logging.enabled === true ? values.logging : undefined,
+    });
+    startupStage = 'electron_ready';
+    await app.whenReady();
     if (isQuitting) return;
     loggerService.info('app.started');
+    startupStage = 'authentication';
     authenticationService.initialize();
+    startupStage = 'database';
     await dbService.initialize();
     if (isQuitting) return;
+    startupStage = 'settings';
     await appSettingsService.initialize();
     if (isQuitting) return;
+    startupStage = 'ipc';
     registerChatHandlers();
     registerMessageHandlers();
     registerSupporterHandlers();
@@ -222,22 +234,18 @@ function bootstrap(): void {
     registerAttachmentHandlers();
     registerLoggerHandlers();
     registerSystemHandlers();
-    //Menu.setApplicationMenu(null);
-    try {
-      await createWindow();
-    } catch (error) {
-      loggerService.error('window.failed', error);
-      throw error;
-    }
+    startupStage = 'window';
+    await createWindow();
     if (isQuitting) return;
+    startupStage = 'tray';
     createTray();
 
     app.on('activate', () => {
       showMainWindow();
     });
-  });
+  })();
   void startup.catch((error) => {
-    loggerService.error('app.startup_failed', error);
+    loggerService.error('app.startup_failed', error, { startupStage });
     if (!isQuitting) app.quit();
   });
 

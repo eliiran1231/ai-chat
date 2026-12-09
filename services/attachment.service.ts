@@ -68,9 +68,6 @@ export class AttachmentService {
       loggerService.info('attachment.saved', { operation: 'save', sizeBytes: bytes.byteLength });
       return path.join(attachmentDirectory, name);
     } catch (error) {
-      if (!controller.signal.aborted) {
-        loggerService.error('attachment.save_failed', error, { operation: 'write' });
-      }
       await this.cleanupWritingJob(job);
       throw error;
     } finally {
@@ -134,16 +131,11 @@ export class AttachmentService {
       throw new Error('Invalid attachmentID.');
     }
 
-    try {
-      const attachmentDirectory = this.getAttachmentDirectory(chatId, attachmentID);
-      const entries = await readdir(attachmentDirectory, { withFileTypes: true });
-      const file = entries.find((entry) => entry.isFile());
-      if (!file) throw new Error('Attachment file not found.');
-      return await fileExplorerService.readFile(path.join(attachmentDirectory, file.name), offset);
-    } catch (error) {
-      loggerService.error('file.read_failed', error, { operation: 'read' });
-      throw error;
-    }
+    const attachmentDirectory = this.getAttachmentDirectory(chatId, attachmentID);
+    const entries = await readdir(attachmentDirectory, { withFileTypes: true });
+    const file = entries.find((entry) => entry.isFile());
+    if (!file) throw new Error('Attachment file not found.');
+    return fileExplorerService.readFile(path.join(attachmentDirectory, file.name), offset);
   }
 }
 

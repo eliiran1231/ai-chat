@@ -6,9 +6,16 @@ Electron owns the logging pipeline. Angular components and services use the inje
 
 The main process writes JSON Lines under `<Electron userData>/logs/`. Open `application.jsonl` for the current file. On Windows, Electron normally puts `userData` under `%APPDATA%\<app name>`. The active file rotates at 2 MiB and retains four numbered archives. The writer serializes appends and flushes pending writes on a normal Electron shutdown. On filesystem failure it keeps the queued records in order for one retry after 100 ms. After a second failure it drops the affected records and emits a rate-limited warning. If an append writes some bytes before reporting failure, a retry can leave a partial line or duplicate records. When the 1,024-record queue fills, the writer drops incoming records and reports queue overflow separately.
 
-Call the logger with an event ID such as `logger.info('agent.started', context)`. Electron gets the human-readable message and source from the event catalog in `shared/logging/log-entry.ts`. The catalog also defines the supported context fields. When an operation fails, the logger keeps an allowlisted error type, a short diagnostic, and up to eight redacted stack positions. Keep chats, prompts, responses, credentials, request bodies, user identifiers, and paths out of log calls. Agent correlation IDs are random and scoped to a single execution.
+Call the logger with an event ID such as `logger.debug('agent.started', context)`. Electron gets the human-readable message and source from the event catalog in `shared/logging/log-entry.ts`. The catalog also defines the supported context fields. When an operation fails, the logger keeps an allowlisted error type, a short diagnostic, and up to eight redacted stack positions. Keep chats, prompts, responses, credentials, request bodies, user identifiers, and paths out of log calls. Agent correlation IDs are random and scoped to a single execution.
 
-`Client` logs the agent response after the client message is saved. `Agent` logs the outcome of its `init` and `onDestroy` hooks, including asynchronous overrides.
+## Failure ownership
+
+Record one error per failure at the boundary that owns the operation. Inner methods propagate failures. Callers handle the outcome and reserve their own error records for independent failures, such as a failed cleanup.
+
+- `Agent.requestResponse()` owns `agent.failed`. Agent implementations can set `phase` on their per-response `AgentExecutionContext`. The record includes that phase, elapsed time, and the correlation ID. `Agent.initialize()` and `Agent.destroy()` own their hook failures. `Supporter` coordinates those calls and propagates their results.
+- Electron IPC handlers own command failures. Angular presents rejected invocations or restores its previous state. Angular logs independent local failures it can identify, such as failing to read a file before invoking Electron.
+- The main-process startup boundary records `app.startup_failed` with the failing stage and original error. Angular's global error handler records genuinely unhandled errors. Detached callers handle failures already owned by the operation they invoke.
+- Use debug for retry attempts when the detail is useful and warning for degraded operation or fallback. Use error when the operation ultimately fails. Expected cancellations can remain silent.
 
 ## Enable OTLP export
 

@@ -1,7 +1,7 @@
 import { LoggerService } from './logger.service';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { BasicInfo } from '../interfaces/BasicInfo';
-import { ElectronService } from './electron.service';
+import { ElectronInvocationError, ElectronService } from './electron.service';
 
 const PROFILE_PHOTO_STORAGE_KEY = 'ai-chat-profile-photo';
 const EMPTY_BASIC_INFO: BasicInfo = {
@@ -73,7 +73,7 @@ export class ProfileService {
     try {
       this.basicInfo.set(await this.electronService.invoke<BasicInfo>('system:getBasicInfo'));
     } catch (error) {
-      this.logger.error('ui.profile_failed', error, { operation: 'load' });
+      if (!(error instanceof ElectronInvocationError)) this.logger.error('ui.profile_failed', error, { operation: 'load' });
     }
 
     return this.basicInfo();

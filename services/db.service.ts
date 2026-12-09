@@ -30,13 +30,8 @@ export class DbService {
   async initialize(): Promise<void> {
     if (this.database) return;
 
-    try {
-      await this.openDatabase();
-      loggerService.info('database.initialized');
-    } catch (error) {
-      loggerService.error('database.init_failed', error);
-      throw error;
-    }
+    await this.openDatabase();
+    loggerService.info('database.initialized');
   }
 
   private async openDatabase(): Promise<void> {
@@ -89,7 +84,7 @@ export class DbService {
         connected: false,
         error: message,
       });
-      loggerService.error('sync.connect_failed', error);
+      loggerService.warn('sync.connect_failed');
     });
   }
 
@@ -150,8 +145,8 @@ export class DbService {
     if (!value) return undefined;
     try {
       return JSON.parse(value);
-    } catch (error) {
-      loggerService.error('database.invalid_data', error, { field });
+    } catch {
+      loggerService.warn('database.invalid_data', { field });
       return undefined;
     }
   }

@@ -18,11 +18,12 @@ export function registerSettingsHandlers(): void {
     withIpcErrorHandling(
       async (_event: IpcMainInvokeEvent, settings: Partial<GeneralSettings>) =>
         appSettingsService.updateGeneralSettings(settings),
+      'settings.save_failed',
     ),
   );
 
   ipcMain.handle(
     'settings:resetGeneral',
-    withIpcErrorHandling(async () => appSettingsService.resetGeneralSettings()),
+    withIpcErrorHandling(async () => appSettingsService.resetGeneralSettings(), 'settings.save_failed'),
   );
 }

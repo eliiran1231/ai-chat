@@ -48,7 +48,8 @@ export class Client {
             return false;
         }
         this.onMessageAdded.next(message);
-        this.chat.supporter.respond()
+        // The agent reports response failures before rejecting.
+        void this.chat.supporter.respond().catch(() => {});
         
         return true;
     }

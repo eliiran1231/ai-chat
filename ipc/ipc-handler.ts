@@ -33,8 +33,10 @@ export function withIpcErrorHandling<TArgs extends unknown[], TResult>(
 
       return await handler(event, ...args);
     } catch (error) {
-      if (failureEvent) loggerService.error(failureEvent, error);
-      throw new Error(error instanceof Error ? error.message : 'Unexpected IPC handler error.');
+      if (failureEvent && !(error instanceof Error && error.name === 'AbortError')) {
+        loggerService.error(failureEvent, error);
+      }
+      throw error instanceof Error ? error : new Error('Unexpected IPC handler error.', { cause: error });
     }
   };
 }

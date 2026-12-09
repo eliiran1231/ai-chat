@@ -11,7 +11,7 @@ export function registerAttachmentHandlers(): void {
     FILE_CHANNELS.save,
     withIpcErrorHandling((_event, request: SaveAttachmentRequest) =>
       attachmentService.saveAttachment(request.chatId, request.attachmentId, request.name, request.bytes),
-      'ipc.attachment_failed',
+      'attachment.save_failed',
     ),
   );
 
@@ -32,7 +32,7 @@ export function registerAttachmentHandlers(): void {
     FILE_CHANNELS.read,
     withIpcErrorHandling((_event, request: ReadAttachmentRequest) =>
       attachmentService.readAttachment(request.chatId, request.attachmentID, request.offset),
-      'ipc.attachment_failed',
+      'file.read_failed',
     ),
   );
 }

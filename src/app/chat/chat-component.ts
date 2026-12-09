@@ -20,12 +20,14 @@ import {
 import { TranslatePipe } from '../shared/translate.pipe';
 import { EditProposal } from '../../classes/Proposals';
 import { LoggerService } from '../../services/logger.service';
+import { ElectronInvocationError } from '../../services/electron.service';
 
 type AttachmentPreview = {
   file: File;
   chat: Chat;
   saving?: boolean;
   path?: string;
+  failed?: boolean;
 };
 
 @Component({
@@ -97,7 +99,7 @@ export class ChatComponent {
   }
 
   onTopReached(): void {
-    void this.loadOlderMessages();
+    void this.loadOlderMessages().catch(() => {});
   }
 
   async loadOlderMessages(): Promise<void> {
@@ -116,7 +118,7 @@ export class ChatComponent {
         });
       }
     } catch (error) {
-      this.logger.error('ui.chat_history_failed', error);
+      if (!(error instanceof ElectronInvocationError)) this.logger.error('ui.chat_history_failed', error);
       throw error;
     } finally {
       this.isLoadingOlderMessages.set(false);
@@ -161,7 +163,9 @@ export class ChatComponent {
     this.attachmentPreview.set(undefined);
     if (preview.saving || preview.path) {
       await preview.chat.onFileCanceled(preview.path).catch((error) => {
-        this.logger.error('ui.attachment_failed', error, { operation: 'cancel' });
+        if (!(error instanceof ElectronInvocationError)) {
+          this.logger.error('ui.attachment_failed', error, { operation: 'cancel' });
+        }
       });
     }
   }
@@ -170,8 +174,9 @@ export class ChatComponent {
     const preview = this.attachmentPreview();
     this.attachmentPreview.set(undefined);
     void preview?.chat.onFileSubmited(file).catch((error) => {
-      this.logger.error('ui.attachment_failed', error, { operation: 'save' });
-      throw error;
+      if (!(error instanceof ElectronInvocationError)) {
+        this.logger.error('ui.attachment_failed', error, { operation: 'save' });
+      }
     });
   }
 
@@ -189,12 +194,17 @@ export class ChatComponent {
       } else if (path) {
         // Cancellation can reach Electron before the renderer finishes reading the file.
         await chat.onFileCanceled(path).catch((error) => {
-          this.logger.error('ui.attachment_failed', error, { operation: 'cancel' });
+          if (!(error instanceof ElectronInvocationError)) {
+            this.logger.error('ui.attachment_failed', error, { operation: 'cancel' });
+          }
         });
       }
     } catch (error) {
       if (this.attachmentPreview() === preview) {
-        this.logger.error('ui.attachment_failed', error, { operation: 'save' });
+        if (!(error instanceof ElectronInvocationError)) {
+          this.logger.error('ui.attachment_failed', error, { operation: 'save' });
+        }
+        this.attachmentPreview.set({ ...preview, saving: false, failed: true });
       }
     } finally {
       preview.saving = false;

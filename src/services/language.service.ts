@@ -1,7 +1,7 @@
 import { LoggerService } from './logger.service';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import english from '../../public/languages/en.json';
-import { ElectronService } from './electron.service';
+import { ElectronInvocationError, ElectronService } from './electron.service';
 
 export interface LanguageSummary {
   code: string;
@@ -54,7 +54,7 @@ export class LanguageService {
       }
       await this.selectLanguage(localStorage.getItem('ai-chat-language') ?? 'en');
     } catch (error) {
-      this.logger.error('ui.language_failed', error);
+      if (!(error instanceof ElectronInvocationError)) this.logger.error('ui.language_failed', error);
       await this.selectLanguage('en');
     } finally { this.isLoading.set(false); }
   }

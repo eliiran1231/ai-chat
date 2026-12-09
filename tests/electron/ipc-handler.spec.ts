@@ -5,6 +5,7 @@ import {
   setTrustedIpcSender,
   withIpcErrorHandling,
 } from '../../ipc/ipc-handler.ts';
+import { loggerService } from '../../services/logger.service.js';
 
 function createEvent(url = rendererEntryUrl): IpcMainInvokeEvent {
   const frame = { url };
@@ -52,5 +53,15 @@ describe('IPC sender validation', () => {
     }
 
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('propagates expected cancellation without logging a command failure', async () => {
+    const event = createEvent();
+    setTrustedIpcSender(event.sender);
+    const aborted = new DOMException('Canceled', 'AbortError');
+    const log = vi.spyOn(loggerService, 'error');
+    const invoke = withIpcErrorHandling(() => Promise.reject(aborted));
+    await expect(invoke(event)).rejects.toBe(aborted);
+    expect(log).not.toHaveBeenCalled();
   });
 });
