@@ -14,6 +14,8 @@ import { sanitizeMarkdown } from '../../utils/sanitize-markdown';
 import { ChatInputComponent } from '../chat-input-component/chat-input-component';
 import { FilePreviewComponent } from '../file-preview-component/file-preview-component';
 import { ChatComponent } from './chat-component';
+import { LoggerService } from '../../services/logger.service';
+import { ElectronInvocationError } from '../../services/electron.service';
 
 describe('ChatComponent', () => {
   let fixture: ComponentFixture<ChatComponent>;
@@ -300,14 +302,28 @@ describe('ChatComponent', () => {
     const chat = await renderChat();
     const error = new Error('Save failed');
     vi.spyOn(chat, 'onFileSelected').mockRejectedValue(error);
-    const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const logError = vi.spyOn(TestBed.inject(LoggerService), 'error').mockImplementation(() => {});
     try {
       await fixture.componentInstance.openPreviewPage(new File(['hello'], 'hello.txt'));
       fixture.detectChanges();
 
       const sendButton = fixture.nativeElement.querySelector('.send-button') as HTMLButtonElement;
       expect(sendButton.disabled).toBe(true);
-      expect(logError).toHaveBeenCalledWith(error);
+      expect(logError).toHaveBeenCalledWith('ui.attachment_failed', error, { operation: 'save' });
+    } finally {
+      logError.mockRestore();
+    }
+  });
+
+  it('presents an IPC save failure without logging the command again', async () => {
+    const chat = await renderChat();
+    vi.spyOn(chat, 'onFileSelected').mockRejectedValue(new ElectronInvocationError(new Error('Save failed')));
+    const logError = vi.spyOn(TestBed.inject(LoggerService), 'error');
+    try {
+      await fixture.componentInstance.openPreviewPage(new File(['hello'], 'hello.txt'));
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.preview-stage [role="status"]')).not.toBeNull();
+      expect(logError).not.toHaveBeenCalled();
     } finally {
       logError.mockRestore();
     }

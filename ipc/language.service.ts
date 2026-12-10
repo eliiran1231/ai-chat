@@ -59,19 +59,19 @@ export async function getAllLanguages(): Promise<LanguageFile[]> {
     try {
       const parsed = JSON.parse(await fs.readFile(path.join(dir, file), 'utf8')) as unknown;
       if (!isLanguageFile(parsed)) {
-        console.warn(`Skipping invalid language file: ${file}`);
+        loggerService.warn('language.invalid');
         continue;
       }
 
       if (codes.has(parsed.code)) {
-        console.warn(`Skipping duplicate language code "${parsed.code}" from ${file}`);
+        loggerService.warn('language.duplicate');
         continue;
       }
 
       codes.add(parsed.code);
       loaded.push(parsed);
-    } catch (error) {
-      console.warn(`Skipping unreadable language file: ${file}`, error);
+    } catch {
+      loggerService.warn('language.invalid');
     }
   }
 
@@ -84,7 +84,7 @@ export async function getAllLanguages(): Promise<LanguageFile[]> {
   loaded.forEach((language) => {
     const missingKeys = Object.keys(englishStrings).filter((key) => !(key in language.strings));
     if (missingKeys.length) {
-      console.warn(`Language "${language.code}" is missing ${missingKeys.length} translation keys. Falling back to English.`);
+      loggerService.warn('language.incomplete', { count: missingKeys.length });
       language.strings = { ...englishStrings, ...language.strings };
     }
   });
@@ -101,3 +101,4 @@ export async function getLanguage(code: string): Promise<LanguageFile> {
   if (!language) throw new Error('Language not found');
   return language;
 }
+import { loggerService } from '../services/logger.service.js';

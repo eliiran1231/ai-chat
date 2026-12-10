@@ -7,6 +7,8 @@ import { ChatProvider } from '../interfaces/ChatProvider';
 import { ChatService } from '../services/chat.service';
 import { AlertService } from '../services/alert.service';
 import { ClientNegotiator } from './ClientNegotiator';
+import { Client } from './Client';
+import { LoggerService } from '../services/logger.service';
 import { LanguageService } from '../services/language.service';
 import { OperationsNegotiationMediator } from './OperationsNegotiationMediator';
 import type {
@@ -56,9 +58,14 @@ export class ChatManager {
       message.status.set(MessageStatus.Failed, true);
       return MessageStatus.Failed;
     }
-    const status = (await action(message)) ?? MessageStatus.Failed;
-    message.status.set(status, status == MessageStatus.Failed);
-    return status;
+    try {
+      const status = (await action(message)) ?? MessageStatus.Failed;
+      message.status.set(status, status == MessageStatus.Failed);
+      return status;
+    } catch (error) {
+      message.status.set(MessageStatus.Failed, true);
+      throw error;
+    }
   }
 
   isAllowedToSendMessages(message: ReadonlySignals<Message>): boolean | Promise<boolean> {
@@ -156,7 +163,7 @@ export class ChatManager {
   }
 
   protected onMessageSendRequested(
-    message: Unsent<Message>,
+    message: Unsent<Message>
   ): MessageStatus | Promise<MessageStatus> {
     return MessageStatus.Read;
   }

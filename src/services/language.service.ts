@@ -1,6 +1,7 @@
+import { LoggerService } from './logger.service';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import english from '../../public/languages/en.json';
-import { ElectronService } from './electron.service';
+import { ElectronInvocationError, ElectronService } from './electron.service';
 
 export interface LanguageSummary {
   code: string;
@@ -12,6 +13,7 @@ interface Language extends LanguageSummary { strings: Record<string, string>; }
 
 @Injectable({ providedIn: 'root' })
 export class LanguageService {
+  private readonly logger = inject(LoggerService);
   private readonly electron = inject(ElectronService);
   private readonly languages = signal<Language[]>([english as Language]);
   readonly availableLanguages = computed<LanguageSummary[]>(() =>
@@ -52,7 +54,7 @@ export class LanguageService {
       }
       await this.selectLanguage(localStorage.getItem('ai-chat-language') ?? 'en');
     } catch (error) {
-      console.warn('Unable to load language files. Using English.', error);
+      if (!(error instanceof ElectronInvocationError)) this.logger.error('ui.language_failed', error);
       await this.selectLanguage('en');
     } finally { this.isLoading.set(false); }
   }

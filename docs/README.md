@@ -7,6 +7,7 @@ This documentation explains how to build conversation agents, add chat backends,
 - [Getting started](getting-started.md) walks through installation, running the app, creating an agent, and opening a chat.
 - [Architecture](architecture.md) explains the boundaries between the Angular renderer, chat domain, providers, and Electron process.
 - [Testing](testing.md) covers Angular unit tests and Electron-side Vitest suites.
+- [Application logging](logging.md) covers local logs and optional OTLP export to Grafana Alloy.
 
 ## Agents
 

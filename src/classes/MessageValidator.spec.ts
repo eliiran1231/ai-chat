@@ -70,16 +70,11 @@ describe('MessageValidator', () => {
   });
 
   it('rejects malformed persisted validator specs without throwing', () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
     expect(
       coerceValidatorSpec({
         type: 'regex',
         pattern: '[',
       }),
     ).toBeUndefined();
-    expect(warnSpy).toHaveBeenCalled();
-
-    warnSpy.mockRestore();
   });
 });

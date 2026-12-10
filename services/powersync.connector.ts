@@ -52,18 +52,18 @@ export class PowerSyncConnector implements PowerSyncBackendConnector {
     if (!response.ok) throw new Error(`PowerSync upload failed (${response.status}).`);
     const result = (await response.json()) as UploadResponse;
     if (result.outcome === 'accepted') {
-      this.reportBlockedUpload(undefined);
       await transaction.complete();
+      this.reportBlockedUpload(undefined);
       return;
     }
 
     const message = result.error ?? 'Unknown upload error';
     if (result.outcome === 'permanent_error') {
+      await transaction.complete();
       this.reportBlockedUpload({
         operationIds: transaction.crud.map((operation) => operation.id),
         message,
       });
-      await transaction.complete();
       return;
     }
 

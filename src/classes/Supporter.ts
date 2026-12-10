@@ -27,6 +27,7 @@ export class Supporter extends SyncedEntity {
     get context(){
         return this._context;
     }
+
     constructor(id: Uuid, name?: string, expects?: "message" | "question" | "answer", context?: any){
         super();
         this.id = signal(id);
@@ -56,12 +57,8 @@ export class Supporter extends SyncedEntity {
         return this.appendMessage(msg);
     }
 
-    async respond(){
-        if(!this.agent) {
-            console.error("no agent was set! please set an agent to respond to the client"); 
-            return;
-        }
-        await this.agent.respond();
+    async respond(): Promise<void> {
+        await this.agent?.requestResponse().catch(this.agent.onError);
     }
 
     createMessageCollection(): MessageCollection{
@@ -69,9 +66,9 @@ export class Supporter extends SyncedEntity {
     }
 
     async setAgent(agent: Agent, isNewChat = false){
-        await this.agent?.onDestroy();
+        await this.agent?.destroy();
         this.agent = agent;
-        await this.agent.init(this.chat, this, isNewChat);
+        await agent.initialize(this.chat, this, isNewChat);
         this.onAgentSwitch.next(agent);
     }
 

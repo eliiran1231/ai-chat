@@ -2,6 +2,7 @@
   <app-file-preview-component
     [file]="preview.file"
     [filePath]="preview.path ?? ''"
+    [failed]="preview.failed ?? false"
     [initialCaption]="chat().draftMessage()"
     (submitted)="closePreview($event.file); sendMessage($event.value, $event.options)"
     (fileSelected)="openPreviewPage($event)"

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const electron = vi.hoisted(() => ({
   app: { getPath: vi.fn().mockReturnValue('test-user-data') },
@@ -19,11 +19,17 @@ vi.mock('electron', () => electron);
 vi.mock('node:fs', () => fileSystem);
 
 import { ServerAuthenticationService } from '../../services/server-authentication.service.ts';
+import { loggerService } from '../../services/logger.service.js';
 
 describe('ServerAuthenticationService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     fileSystem.existsSync.mockReturnValue(false);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('deduplicates simultaneous access-token refreshes', async () => {
@@ -81,13 +87,13 @@ describe('ServerAuthenticationService', () => {
       user: { id: 'u1', email: 'user@example.com' },
     }));
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503 }));
-    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warning = vi.spyOn(loggerService, 'warn').mockImplementation(() => {});
     const service = new ServerAuthenticationService();
     service.initialize();
 
     await service.logout();
 
-    expect(warning).toHaveBeenCalledWith('Server-side session revocation failed (503).');
+    expect(warning).toHaveBeenCalledWith('auth.logout_failed', { statusCode: 503 });
     expect(service.hasSession()).toBe(false);
   });
 });

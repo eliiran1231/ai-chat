@@ -1,12 +1,15 @@
 import { Injector } from "@angular/core";
 import { ActorRefFrom, createActor } from "xstate";
 import { Agent } from "../../classes/Agent";
+import type { AgentExecutionContext } from "../../interfaces/AgentExecutionContext";
+import { AgentLifecycleError } from "../../errors/AgentLifecycleError";
 import { Answer } from "../../classes/Answer";
 import { Chat } from "../../classes/Chat";
 import { Question } from "../../classes/Question";
 import { Supporter } from "../../classes/Supporter";
 import { MockAgent } from "../MockAgent/MockAgent";
 import { mockFlowMachine } from "./mockFlow.machine";
+import { ElectronInvocationError } from "../../services/electron.service";
 
 
 export class FlowAgent extends Agent {
@@ -48,16 +51,23 @@ export class FlowAgent extends Agent {
         }), {
             snapshot: supporter.context.context && supporter.context
         });
-        this.actor.subscribe((state) => {
-            void this.supporter.setContext(state.toJSON());
+        this.actor.subscribe(async (state) => {
+            try {
+                await supporter.setContext(state.toJSON());
+            } catch (error) {
+                if (!(error instanceof ElectronInvocationError)) {
+                    this.logger?.error("agent.context_save_failed", error, { agent: this.name });
+                }
+            }
         });
         this.actor.start();
     }
 
-    override async respond(): Promise<void> {
-        super.respond();
+    override async respond(context: AgentExecutionContext): Promise<void> {
+        await super.respond(context);
         if (!this.lastMessage) return;
 
+        context.phase = "flow_dispatch";
         this.actor.send({
             type: this.lastMessage instanceof Question ? "QUESTION" : "ANSWER",
             value: this.lastMessage.value(),
@@ -82,7 +92,11 @@ export class FlowAgent extends Agent {
     }
     finish(ctx: any) {
         this.supporter.answer(`Nice to meet you ${ctx.context.name}, age ${ctx.context.age}`);
-        this.supporter.setAgent(new MockAgent(this.injector));
+        void this.supporter.setAgent(new MockAgent(this.injector)).catch((error: unknown) => {
+            if (!(error instanceof AgentLifecycleError)) {
+                this.logger?.error("agent.switch_failed", error, { agent: this.name });
+            }
+        });
     }
     isInvalidAnswer() {
         if (!this.lastQuestion || !(this.lastMessage instanceof Answer)) return false;

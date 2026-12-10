@@ -96,8 +96,8 @@ export class ChatService {
     return rows.length > 0;
   }
 
-  public parseAvatarColumn(value: string | null, rowId: Uuid) {
-    const parsedValue = this.db.parseJsonColumn(value, 'avatar', rowId);
+  public parseAvatarColumn(value: string | null, _rowId: Uuid) {
+    const parsedValue = this.db.parseJsonColumn(value, 'avatar');
     if (parsedValue === undefined) {
       return value;
     }
@@ -111,7 +111,7 @@ export class ChatService {
       return parsedValue;
     }
 
-    console.warn(`Unexpected avatar payload for chat ${rowId}.`, parsedValue);
+    loggerService.warn('database.invalid_data', { field: 'avatar' });
     return value;
   }
 
@@ -128,7 +128,7 @@ export class ChatService {
 
     if (deleted) {
       await attachmentService.deleteChatAttachments(chatId).catch((error) => {
-        console.error(`Failed to delete attachments for chat ${chatId}.`, error);
+        loggerService.error('attachment.delete_failed', error, { operation: 'delete' });
       });
     }
     return deleted;
@@ -153,3 +153,4 @@ export class ChatService {
 }
 
 export const chatService = new ChatService(dbService);
+import { loggerService } from './logger.service.js';

@@ -15,24 +15,28 @@ export function registerSupporterHandlers(): void {
     'db:getChatSupporter',
     withIpcErrorHandling(async (_event: IpcMainInvokeEvent, chatId: Uuid) =>
       supporterService.getChatSupporter(chatId),
+      'ipc.failed',
     ),
   );
   ipcMain.handle(
     'db:createSupporter',
     withIpcErrorHandling(async (_event: IpcMainInvokeEvent, supporter: SupporterPayload) =>
       supporterService.createSupporter(supporter),
+      'ipc.failed',
     ),
   );
   ipcMain.handle(
     'db:updateSupporterAgent',
     withIpcErrorHandling(async (_event: IpcMainInvokeEvent, payload: UpdateSupporterAgentPayload) =>
       supporterService.updateSupporterAgent(payload),
+      'ipc.failed',
     ),
   );
   ipcMain.handle(
     'db:commitSupporter',
     withIpcErrorHandling(async (_event: IpcMainInvokeEvent, payload: CommitSupporterPayload) =>
       supporterService.commitSupporter(payload),
+      'ipc.failed',
     ),
   );
 }

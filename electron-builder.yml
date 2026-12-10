@@ -13,6 +13,7 @@ files:
   - ipc/**/*.js
   - interfaces/**/*.js
   - shared/**/*.js
+  - shared/environments/dev/values.json
   - dist/ai-chat/browser/**/*
 asar: true
 asarUnpack:

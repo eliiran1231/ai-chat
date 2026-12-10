@@ -9,8 +9,8 @@ import { PowerSyncConnector } from './powersync.connector.js';
 import type { AuthenticationService } from '../interfaces/auth/AuthenticationService.js';
 import { authenticationService } from './server-authentication.service.js';
 import type { BlockedUpload, SyncState } from '../shared/sync/SyncState.js';
-
-type Uuid = string;
+import type { LogAttributes } from '../shared/logging/log-entry.js';
+import { loggerService } from './logger.service.js';
 
 export interface InitialSyncOptions {
   timeoutMs?: number;
@@ -30,18 +30,27 @@ export class DbService {
   async initialize(): Promise<void> {
     if (this.database) return;
 
+    await this.openDatabase();
+    loggerService.info('database.initialized');
+  }
+
+  private async openDatabase(): Promise<void> {
     this.database = new PowerSyncDatabase({
       schema: AppSchema,
       database: {
         dbFilename: path.join(app.getPath('userData'), 'ai-chat-powersync.sqlite'),
-        openWorker: (_filename, options) =>
-          new Worker(new URL('./powersync.worker.js', import.meta.url), options),
+        openWorker: (_filename, options) => {
+          const worker = new Worker(new URL('./powersync.worker.js', import.meta.url), options);
+          worker.on('error', (error) => loggerService.error('database.worker_failed', error));
+          return worker;
+        },
       },
     });
     this.drizzleDatabase = wrapPowerSyncWithDrizzle(this.database, { schema: drizzleSchema });
     this.unregisterStatusListener = this.database.registerListener({
       statusChanged: (status) => this.updateFromPowerSyncStatus(status),
     });
+    await this.database.waitForReady();
 
     if (this.authentication.hasSession()) {
       this.startSync();
@@ -57,9 +66,13 @@ export class DbService {
     this.syncStarted = true;
     this.setSyncState({ kind: 'connecting', connected: false });
     const connector = new PowerSyncConnector(this.authentication, (upload) => {
+      if (this.blockedUpload && !upload) loggerService.info('sync.upload_blocked', { blocked: false });
       this.blockedUpload = upload;
       if (upload) {
-        this.setSyncState({ kind: 'blocked', connected: database.currentStatus.connected, blockedUpload: upload });
+        this.setSyncState(
+          { kind: 'blocked', connected: database.currentStatus.connected, blockedUpload: upload },
+          { event: 'sync.upload_failed' },
+        );
       }
     });
     void database.connect(connector).catch((error) => {
@@ -71,8 +84,7 @@ export class DbService {
           : 'error',
         connected: false,
         error: message,
-      });
-      console.error('PowerSync connection failed; continuing with local data.', error);
+      }, { event: 'sync.connect_failed', error });
     });
   }
 
@@ -93,7 +105,9 @@ export class DbService {
           connected: false,
         });
       }
-      console.warn('PowerSync first sync was not available; starting in offline mode.');
+      if (this.syncStarted && this.syncState.kind !== 'blocked') {
+        loggerService.warn('sync.initial_unavailable');
+      }
       return false;
     } finally {
       clearTimeout(timeout);
@@ -114,6 +128,7 @@ export class DbService {
     if (!this.database) return;
     await this.database.disconnectAndClear();
     this.syncStarted = false;
+    if (this.blockedUpload) loggerService.info('sync.upload_blocked', { blocked: false });
     this.blockedUpload = undefined;
     this.setSyncState({ kind: 'local-only', connected: false });
   }
@@ -128,12 +143,12 @@ export class DbService {
     this.syncStarted = false;
   }
 
-  public parseJsonColumn(value: string | null, fieldName: string, rowId: Uuid) {
+  public parseJsonColumn(value: string | null, field: NonNullable<LogAttributes['field']>) {
     if (!value) return undefined;
     try {
       return JSON.parse(value);
-    } catch (error) {
-      console.warn(`Failed to parse ${fieldName} for row ${rowId}.`, error);
+    } catch {
+      loggerService.warn('database.invalid_data', { field });
       return undefined;
     }
   }
@@ -183,7 +198,17 @@ export class DbService {
     });
   }
 
-  private setSyncState(state: SyncState): void {
+  private setSyncState(
+    state: SyncState,
+    failure?: { event: 'sync.connect_failed' | 'sync.upload_failed'; error?: unknown },
+  ): void {
+    const context = { previousState: this.syncState.kind, state: state.kind, connected: state.connected };
+    if (failure) {
+      loggerService.error(failure.event, failure.error, context);
+    } else if (state.kind !== this.syncState.kind || state.connected !== this.syncState.connected) {
+      if (state.kind === 'error') loggerService.warn('sync.state_changed', context);
+      else loggerService.info('sync.state_changed', context);
+    }
     this.syncState = state;
     for (const listener of this.syncStateListeners) listener(state);
   }
