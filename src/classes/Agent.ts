@@ -8,7 +8,7 @@ import { Subscription } from "rxjs";
 import { AgentsService } from "../services/agents.service";
 import { MessageStatus } from "../enums/MessagesStatus";
 import { LoggerService } from "../services/logger.service";
-import type { AgentExecutionContext } from "../errors/AgentExecutionContext";
+import type { AgentExecutionContext } from "../interfaces/AgentExecutionContext";
 import { AgentLifecycleError } from "../errors/AgentLifecycleError";
 import { MessageWriteError } from "../errors/MessageWriteError";
 import { InvalidAnswerError } from "../errors/InvalidAnswerError";
@@ -206,5 +206,9 @@ export class Agent {
         this.onBatchDeletedHandler?.unsubscribe();
         this.onBatchEditedHandler?.unsubscribe();
         this.onAnswerSelectedHandler?.unsubscribe();
+    }
+
+    onError(eror: unknown) {
+        
     }
 }

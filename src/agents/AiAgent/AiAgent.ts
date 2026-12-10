@@ -1,7 +1,7 @@
 import { Injector } from "@angular/core";
 import { firstValueFrom } from "rxjs";
 import { Agent } from "../../classes/Agent";
-import type { AgentExecutionContext } from "../../errors/AgentExecutionContext";
+import type { AgentExecutionContext } from "../../interfaces/AgentExecutionContext";
 import { AgentResponseDeliveryError } from "../../errors/AgentResponseDeliveryError";
 import { Chat } from "../../classes/Chat";
 import { Message } from "../../classes/Message";

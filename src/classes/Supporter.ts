@@ -58,7 +58,7 @@ export class Supporter extends SyncedEntity {
     }
 
     async respond(): Promise<void> {
-        await this.agent?.requestResponse();
+        await this.agent?.requestResponse().catch(this.agent.onError);
     }
 
     createMessageCollection(): MessageCollection{

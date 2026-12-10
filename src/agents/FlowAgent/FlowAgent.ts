@@ -1,7 +1,7 @@
 import { Injector } from "@angular/core";
 import { ActorRefFrom, createActor } from "xstate";
 import { Agent } from "../../classes/Agent";
-import type { AgentExecutionContext } from "../../errors/AgentExecutionContext";
+import type { AgentExecutionContext } from "../../interfaces/AgentExecutionContext";
 import { AgentLifecycleError } from "../../errors/AgentLifecycleError";
 import { Answer } from "../../classes/Answer";
 import { Chat } from "../../classes/Chat";

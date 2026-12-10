@@ -1,6 +1,6 @@
 import { Injector } from "@angular/core";
 import { Agent } from "../../classes/Agent";
-import type { AgentExecutionContext } from "../../errors/AgentExecutionContext";
+import type { AgentExecutionContext } from "../../interfaces/AgentExecutionContext";
 import { Chat } from "../../classes/Chat";
 import { Question } from "../../classes/Question";
 import { Supporter } from "../../classes/Supporter";
