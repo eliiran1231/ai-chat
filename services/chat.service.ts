@@ -1,40 +1,12 @@
 import { dbService, type DbService } from './db.service.js';
 import { randomUUID } from 'crypto';
 import { desc, eq } from 'drizzle-orm';
+import type { ChatPayload } from '../interfaces/chat/ChatPayload.js';
+import type { CommitChatPayload } from '../interfaces/chat/CommitChatPayload.js';
 import { chats, messages, supporters, type ChatRow } from './drizzle-schema.js';
+import type { Uuid } from '../shared/Uuid.js';
 import { attachmentService } from './attachment.service.js';
-
-type Uuid = string;
-
-interface AvatarPayload {
-  type: 'image' | 'text';
-  value: string;
-}
-
-export interface ChatPayload {
-  name: string;
-  status: string;
-  avatar: AvatarPayload;
-  subtitle?: string | null;
-  timeLabel?: string | null;
-  unreadCount?: number | null;
-  highlightTime?: boolean;
-  avatarRing?: boolean;
-  tipLabel?: string | null;
-}
-
-export interface CommitChatPayload {
-  id: Uuid;
-  name: string;
-  status: string;
-  avatar: AvatarPayload;
-  subtitle?: string | null;
-  timeLabel?: string | null;
-  unreadCount: number;
-  highlightTime?: boolean;
-  avatarRing?: boolean;
-  tipLabel?: string | null;
-}
+import { loggerService } from './logger.service.js';
 
 export class ChatService {
   constructor(private readonly db: DbService) {}
@@ -153,4 +125,3 @@ export class ChatService {
 }
 
 export const chatService = new ChatService(dbService);
-import { loggerService } from './logger.service.js';

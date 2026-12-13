@@ -1,11 +1,12 @@
 import { ipcMain } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
-import { messageService, type MessagePayload } from '../services/message.service.js';
-import type { CommitMessagePayload } from '../services/message.service.js';
+import type { CommitMessagePayload } from '../interfaces/messages/CommitMessagePayload.js';
+import type { MessagePayload } from '../interfaces/messages/MessagePayload.js';
+import { messageService } from '../services/message.service.js';
 import { withIpcErrorHandling } from './ipc-handler.js';
+import type { Uuid } from '../shared/Uuid.js';
 import { loggerService } from '../services/logger.service.js';
 
-type Uuid = string;
 type GetChatMessagesRequest = {
   chatId: Uuid;
   offset: number;

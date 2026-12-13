@@ -1,7 +1,7 @@
 import { ipcMain } from 'electron';
 
 import { withIpcErrorHandling } from './ipc-handler.js';
-import { getAllLanguages, getLanguage, listLanguages } from './language.service.js';
+import { getAllLanguages, getLanguage, listLanguages } from '../services/language.service.js';
 
 export function registerLanguageHandlers(): void {
   ipcMain.handle('languages:getAll', withIpcErrorHandling(getAllLanguages, 'ipc.failed'));

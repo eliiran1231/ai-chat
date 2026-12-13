@@ -1,13 +1,10 @@
 import { ipcMain } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
-import {
-  chatService,
-  type ChatPayload,
-  type CommitChatPayload,
-} from '../services/chat.service.js';
+import type { ChatPayload } from '../interfaces/chat/ChatPayload.js';
+import type { CommitChatPayload } from '../interfaces/chat/CommitChatPayload.js';
+import { chatService } from '../services/chat.service.js';
+import type { Uuid } from '../shared/Uuid.js';
 import { withIpcErrorHandling } from './ipc-handler.js';
-
-type Uuid = string;
 
 export function registerChatHandlers(): void {
   ipcMain.handle(

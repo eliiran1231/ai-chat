@@ -1,3 +1,8 @@
+import type { AnswerSelectionMode } from '../interfaces/messages/AnswerSelectionMode.js';
+import type { AttachmentPayload } from '../interfaces/messages/AttachmentPayload.js';
+import type { MessagePayload } from '../interfaces/messages/MessagePayload.js';
+import { MessageStatus } from '../interfaces/messages/MessageStatus.js';
+import type { CommitMessagePayload } from '../interfaces/messages/CommitMessagePayload.js';
 import type { MessageSenderRecord } from '../shared/messages/MessageSenderRecord.js';
 import { dbService, type DbService } from './db.service.js';
 import { randomUUID } from 'crypto';
@@ -5,62 +10,8 @@ import * as path from 'node:path';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { messages, type MessageRow } from './drizzle-schema.js';
 import { attachmentService } from './attachment.service.js';
+import type { Uuid } from '../shared/Uuid.js';
 import { loggerService } from './logger.service.js';
-
-type Uuid = string;
-type AnswerSelectionMode = 'single' | 'multiple';
-
-interface AttachmentPayload {
-  name: string;
-  extension: string;
-  type: string;
-  url: string;
-  size: number;
-}
-
-export interface MessagePayload {
-  id?: Uuid;
-  chatId: Uuid;
-  from?: MessageSenderRecord;
-  messageType?: string;
-  value: string;
-  tag?: string | null;
-  time: string;
-  editedAt?: string | null;
-  attachment?: AttachmentPayload | null;
-  possibleAnswers?: string[] | null;
-  answerSelectionMode?: AnswerSelectionMode | null;
-  validatorSpec?: unknown;
-  validationErrorMessage?: string | null;
-  status?: MessageStatus;
-  editable?: boolean;
-  deletable?: boolean;
-}
-
-export enum MessageStatus {
-  Pending,
-  Sent,
-  Read,
-  Failed,
-}
-
-export interface CommitMessagePayload {
-  id: Uuid;
-  from?: MessageSenderRecord;
-  messageType?: string;
-  value: string;
-  tag?: string | null;
-  time: string;
-  editedAt?: string | null;
-  attachment?: AttachmentPayload | null;
-  possibleAnswers?: string[] | null;
-  answerSelectionMode?: AnswerSelectionMode | null;
-  validatorSpec?: unknown;
-  validationErrorMessage?: string | null;
-  status: MessageStatus;
-  editable: boolean;
-  deletable: boolean;
-}
 
 function isJsonObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);

@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLogEntry, normalizeLogError } from '../../shared/logging/log-entry.ts';
 import { LocalLogWriter } from '../../services/local-log-writer.ts';
-import { LoggerService, type LogRecord } from '../../services/logger.service.ts';
+import type { LogRecord } from '../../interfaces/logger/LogRecord.ts';
+import { LoggerService } from '../../services/logger.service.ts';
 
 vi.mock('node:fs/promises', { spy: true });
 

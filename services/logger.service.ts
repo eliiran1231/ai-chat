@@ -1,5 +1,8 @@
 ﻿import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import type { LoggerOptions } from '../interfaces/logger/LoggerOptions.js';
+import type { LogRecord } from '../interfaces/logger/LogRecord.js';
+import type { LogSession } from '../interfaces/logger/LogSession.js';
 import {
   createLogEntry,
   describeLogEvent,
@@ -10,25 +13,6 @@ import {
 } from '../shared/logging/log-entry.js';
 import { LocalLogWriter } from './local-log-writer.js';
 import type { OtlpLogs, RemoteLoggingConfig } from './otlp-logs.js';
-
-export interface LogSession {
-  version: string;
-  environment: string;
-  sessionId: string;
-}
-
-export interface LogRecord extends LogEntry, LogSession {
-  timestamp: string;
-  source: string;
-  message: string;
-}
-
-interface LoggerOptions {
-  userData: string;
-  version: string;
-  environment: string;
-  remote?: RemoteLoggingConfig;
-}
 
 export class LoggerService {
   private session?: LogSession;

@@ -4,7 +4,8 @@ import { release } from 'node:os';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { BatchLogRecordProcessor, LoggerProvider, type LogRecordExporter } from '@opentelemetry/sdk-logs';
-import type { LogRecord, LogSession } from './logger.service.js';
+import type { LogRecord } from '../interfaces/logger/LogRecord.js';
+import type { LogSession } from '../interfaces/logger/LogSession.js';
 
 export interface RemoteLoggingConfig {
   endpoint: string;

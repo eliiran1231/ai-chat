@@ -4,7 +4,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LoggerService, type LogRecord } from '../../services/logger.service.ts';
+import type { LogRecord } from '../../interfaces/logger/LogRecord.ts';
+import { LoggerService } from '../../services/logger.service.ts';
 import { EXPORT_BATCH_LIMIT, EXPORT_QUEUE_LIMIT, OtlpLogs } from '../../services/otlp-logs.ts';
 
 interface Request {

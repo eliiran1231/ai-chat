@@ -1,13 +1,8 @@
 import { app } from 'electron';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-
-export interface LanguageFile {
-  code: string;
-  name: string;
-  direction: 'ltr' | 'rtl';
-  strings: Record<string, string>;
-}
+import type { LanguageFile } from '../interfaces/languages/LanguageFile.js';
+import { loggerService } from './logger.service.js';
 
 async function findLanguageDirectory(): Promise<string> {
   const candidates = app.isPackaged
@@ -101,4 +96,3 @@ export async function getLanguage(code: string): Promise<LanguageFile> {
   if (!language) throw new Error('Language not found');
   return language;
 }
-import { loggerService } from '../services/logger.service.js';

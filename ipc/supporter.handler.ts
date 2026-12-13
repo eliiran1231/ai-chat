@@ -6,9 +6,8 @@ import {
   type UpdateSupporterAgentPayload,
   type CommitSupporterPayload,
 } from '../services/supporter.service.js';
+import type { Uuid } from '../shared/Uuid.js';
 import { withIpcErrorHandling } from './ipc-handler.js';
-
-type Uuid = string;
 
 export function registerSupporterHandlers(): void {
   ipcMain.handle(
