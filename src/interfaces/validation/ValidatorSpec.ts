@@ -1,4 +1,5 @@
 import type { AndValidatorSpec } from './AndValidatorSpec';
+import type { HasAttachmentValidatorSpec } from './HasAttachmentValidatorSpec';
 import type { LengthValidatorSpec } from './LengthValidatorSpec';
 import type { OneOfValidatorSpec } from './OneOfValidatorSpec';
 import type { OrValidatorSpec } from './OrValidatorSpec';
@@ -10,5 +11,6 @@ export type ValidatorSpec =
   | RegexValidatorSpec
   | LengthValidatorSpec
   | OneOfValidatorSpec
+  | HasAttachmentValidatorSpec
   | AndValidatorSpec
   | OrValidatorSpec;

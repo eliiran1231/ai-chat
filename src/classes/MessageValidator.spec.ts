@@ -1,6 +1,8 @@
+import type { ValidatorSpec } from '../interfaces/validation/ValidatorSpec';
 import {
   coerceValidatorSpec,
   evaluateValidator,
+  isValidatorSpec,
   normalizeValidatorSpec,
 } from './MessageValidator';
 
@@ -67,6 +69,30 @@ describe('MessageValidator', () => {
       pattern: '^\\d+$',
       flags: 'i',
     });
+  });
+
+  it('carries attachment presence through nested rules', () => {
+    const spec: ValidatorSpec = {
+      type: 'and',
+      rules: [
+        { type: 'required' },
+        {
+          type: 'or',
+          rules: [{ type: 'hasAttachment', value: true }, { type: 'oneOf', values: ['skip'] }],
+        },
+      ],
+    };
+
+    expect(evaluateValidator('caption', spec, true).isValid).toBe(true);
+    expect(evaluateValidator('caption', spec).isValid).toBe(false);
+    expect(evaluateValidator('skip', spec).isValid).toBe(true);
+  });
+
+  it('accepts persisted hasAttachment specs with boolean or missing values', () => {
+    expect(isValidatorSpec({ type: 'hasAttachment', value: true })).toBe(true);
+    expect(isValidatorSpec({ type: 'hasAttachment', value: false })).toBe(true);
+    expect(isValidatorSpec({ type: 'hasAttachment' })).toBe(true);
+    expect(isValidatorSpec({ type: 'hasAttachment', value: 'false' })).toBe(false);
   });
 
   it('rejects malformed persisted validator specs without throwing', () => {
