@@ -1,4 +1,5 @@
-import { Injectable, signal } from '@angular/core';
+import { LoggerService } from './logger.service';
+import { Injectable, inject, signal } from '@angular/core';
 
 export type NotificationTiming = 'Always' | 'Only when minimized' | 'Never';
 export type NotificationSound = 'Default' | 'Soft' | 'Bright' | 'None';
@@ -25,6 +26,7 @@ const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   providedIn: 'root',
 })
 export class NotificationSettingsService {
+  private readonly logger = inject(LoggerService);
   readonly settings = signal<NotificationSettings>(this.loadSettings());
 
   updateSetting(key: NotificationSettingKey, value: boolean | string): void {
@@ -67,7 +69,7 @@ export class NotificationSettingsService {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
     } catch (error) {
-      console.warn('Unable to save notification settings locally:', error);
+      this.logger.error('ui.preferences_failed', error, { operation: 'save' });
     }
   }
 }

@@ -11,6 +11,7 @@ import { signal, Signal, type Type } from "@angular/core";
 import { syncedSignal, SyncedSignal } from "../signals/syncedSignal";
 import { MessageCollection } from "./MessageCollection";
 import { OperationsNegotiator } from "../interfaces/OperationsNegotiator";
+import { AgentResponseDeliveryError } from "../errors/AgentResponseDeliveryError";
 
 export class Supporter extends SyncedEntity {
     public readonly id!: Signal<Uuid>;
@@ -27,6 +28,7 @@ export class Supporter extends SyncedEntity {
     get context(){
         return this._context;
     }
+
     constructor(id: Uuid, name?: string, expects?: "message" | "question" | "answer", context?: any){
         super();
         this.id = signal(id);
@@ -56,12 +58,8 @@ export class Supporter extends SyncedEntity {
         return this.appendMessage(msg);
     }
 
-    async respond(){
-        if(!this.agent) {
-            console.error("no agent was set! please set an agent to respond to the client"); 
-            return;
-        }
-        await this.agent.respond();
+    async respond(): Promise<void> {
+        await this.agent?.requestResponse().catch(this.agent.onError);
     }
 
     createMessageCollection(): MessageCollection{
@@ -69,9 +67,9 @@ export class Supporter extends SyncedEntity {
     }
 
     async setAgent(agent: Agent, isNewChat = false){
-        await this.agent?.onDestroy();
+        await this.agent?.destroy();
         this.agent = agent;
-        await this.agent.init(this.chat, this, isNewChat);
+        await agent.initialize(this.chat, this, isNewChat);
         this.onAgentSwitch.next(agent);
     }
 
@@ -91,7 +89,7 @@ export class Supporter extends SyncedEntity {
         this.chat.messages.update((msgs: Message[]) => [...msgs, message]);
         message.status.set(await this.chat['manager'].requestMessageSend(message));
         if (message.status() === MessageStatus.Failed) {
-            return false;
+            throw new AgentResponseDeliveryError();
         }
         if(!this.chat.active()) this.chat.unreadCount.update((count) => count + 1);
         else message.status.set(MessageStatus.Read);

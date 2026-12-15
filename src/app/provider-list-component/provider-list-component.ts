@@ -75,7 +75,11 @@ export class ProviderListComponent implements OnInit {
 
     dialogRef.closed.subscribe(async (user) => {
       if (!user) return;
-      await this.chatService.loadProviderChats(provider);
+      try {
+        await this.chatService.loadProviderChats(provider);
+      } catch (error) {
+        this.setError(provider, error);
+      }
     });
   }
 
