@@ -1,0 +1,1117 @@
+{
+  "uid": "ai-chat-overview",
+  "title": "AI Chat · Overview",
+  "description": "Desktop activity, agent execution and application failures from AI Chat OTLP logs.",
+  "tags": [
+    "ai-chat",
+    "overview"
+  ],
+  "schemaVersion": 39,
+  "editable": true,
+  "timezone": "utc",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "templating": {
+    "list": [
+      {
+        "type": "datasource",
+        "name": "loki",
+        "label": "Logs",
+        "query": "loki",
+        "refresh": 1
+      },
+      {
+        "type": "custom",
+        "name": "environment",
+        "label": "Environment",
+        "query": "production,development",
+        "includeAll": true,
+        "allValue": ".+",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Log records",
+      "description": "All records received in the selected range, including debug logs.",
+      "type": "stat",
+      "datasource": {
+        "type": "loki",
+        "uid": "$loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "$loki"
+          },
+          "expr": "sum (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} | keep service_name [$__range]))",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 2,
+      "title": "App launches",
+      "description": "Electron reached app.ready. Startup can still fail later.",
+      "type": "stat",
+      "datasource": {
+        "type": "loki",
+        "uid": "$loki"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "$loki"
+          },
+          "expr": "sum (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} |= \"Application started.\" | app_log_source=\"electron.lifecycle\" | keep service_name [$__range])) or (sum (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} | keep service_name [$__range])) * 0)",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 3,
+      "title": "Completed runs",
+      "description": "Agent executions that returned normally.",
+      "type": "stat",
+      "datasource": {
+        "type": "loki",
+        "uid": "$loki"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "$loki"
+          },
+          "expr": "sum (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} |= \"Agent execution completed.\" | app_log_source=\"angular.agent\" | keep service_name [$__range])) or (sum (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} | keep service_name [$__range])) * 0)",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 4,
+      "title": "Failed runs",
+      "description": "Errors owned by agent execution. Persistence and lifecycle errors are separate.",
+      "type": "stat",
+      "datasource": {
+        "type": "loki",
+        "uid": "$loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "$loki"
+          },
+          "expr": "sum (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} |= \"Agent execution failed.\" | app_log_source=\"angular.agent\" | keep service_name [$__range])) or (sum (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} | keep service_name [$__range])) * 0)",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 5,
+      "title": "Warnings",
+      "description": "Warning records across all components.",
+      "type": "stat",
+      "datasource": {
+        "type": "loki",
+        "uid": "$loki"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "$loki"
+          },
+          "expr": "sum (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} | severity_text=\"WARN\" | keep service_name [$__range])) or (sum (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} | keep service_name [$__range])) * 0)",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 6,
+      "title": "Errors",
+      "description": "All error records, including failed runs. A single incident can cause several errors.",
+      "type": "stat",
+      "datasource": {
+        "type": "loki",
+        "uid": "$loki"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "$loki"
+          },
+          "expr": "sum (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} | severity_text=\"ERROR\" | keep service_name [$__range])) or (sum (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} | keep service_name [$__range])) * 0)",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 7,
+      "title": "Agent runs · rolling 5 min",
+      "description": "Each point counts records in the preceding five minutes.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "$loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "$loki"
+          },
+          "expr": "sum (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} |= \"Agent execution completed.\" | app_log_source=\"angular.agent\" | keep service_name [5m]))",
+          "legendFormat": "Completed",
+          "queryType": "range",
+          "editorMode": "code",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "$loki"
+          },
+          "expr": "sum (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} |= \"Agent execution failed.\" | app_log_source=\"angular.agent\" | keep service_name [5m]))",
+          "legendFormat": "Failed",
+          "queryType": "range",
+          "editorMode": "code",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Completed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "Application issues · rolling 5 min",
+      "description": "Each point counts records in the preceding five minutes.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "$loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "$loki"
+          },
+          "expr": "sum (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} | severity_text=\"WARN\" | keep service_name [5m]))",
+          "legendFormat": "Warnings",
+          "queryType": "range",
+          "editorMode": "code",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "$loki"
+          },
+          "expr": "sum (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} | severity_text=\"ERROR\" | keep service_name [5m]))",
+          "legendFormat": "Errors",
+          "queryType": "range",
+          "editorMode": "code",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Warnings"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Errors"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "Completed run duration · p95",
+      "description": "95th percentile of elapsed time per agent over the selected range. Excludes failed runs.",
+      "type": "bargauge",
+      "datasource": {
+        "type": "loki",
+        "uid": "$loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "$loki"
+          },
+          "expr": "quantile_over_time(0.95, {service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} |= \"Agent execution completed.\" | app_log_source=\"angular.agent\" | durationMs!=\"\" | unwrap durationMs | __error__=\"\" [$__range]) by (agent)",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Value #A",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "${__data.fields.agent}",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": true,
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "sizing": "manual",
+        "minVizHeight": 16,
+        "maxVizHeight": 44,
+        "namePlacement": "left",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 18
+        }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Failed runs by agent and phase",
+      "description": "Eight most frequent combinations of agent and execution phase for failed runs.",
+      "type": "bargauge",
+      "datasource": {
+        "type": "loki",
+        "uid": "$loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "$loki"
+          },
+          "expr": "topk(8, sum by (agent, agentPhase) (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} |= \"Agent execution failed.\" | app_log_source=\"angular.agent\" | keep agent, agentPhase [$__range])))",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Value #A",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "${__data.fields.agent} · ${__data.fields.agentPhase}",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "red"
+          },
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": true,
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "sizing": "manual",
+        "minVizHeight": 16,
+        "maxVizHeight": 44,
+        "namePlacement": "left",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 18
+        }
+      }
+    },
+    {
+      "id": 11,
+      "title": "PowerSync state changes",
+      "description": "Recorded transitions and connection or upload failures by destination state. A client can change state multiple times.",
+      "type": "bargauge",
+      "datasource": {
+        "type": "loki",
+        "uid": "$loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "$loki"
+          },
+          "expr": "sum by (state) (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} | app_log_source=\"electron.sync\" | state!=\"\" | keep state [$__range]))",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Value #A",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "${__data.fields.state}",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": true,
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "sizing": "manual",
+        "minVizHeight": 16,
+        "maxVizHeight": 44,
+        "namePlacement": "left",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 18
+        }
+      }
+    },
+    {
+      "id": 12,
+      "title": "Errors and warnings by source",
+      "description": "Eight components with the most warning and error records, including startup, database and UI issues.",
+      "type": "bargauge",
+      "datasource": {
+        "type": "loki",
+        "uid": "$loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "$loki"
+          },
+          "expr": "topk(8, sum by (app_log_source) (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} | severity_text=~\"ERROR|WARN\" | keep app_log_source [$__range])))",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Value #A",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "${__data.fields.app_log_source}",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": true,
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "sizing": "manual",
+        "minVizHeight": 16,
+        "maxVizHeight": 44,
+        "namePlacement": "left",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 18
+        }
+      }
+    },
+    {
+      "id": 16,
+      "title": "Reporting installations by app version",
+      "description": "Each installation counts once under its latest reported version in the selected range. Excludes logs without an installation ID.",
+      "type": "piechart",
+      "datasource": {
+        "type": "loki",
+        "uid": "$loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 12
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "$loki"
+          },
+          "expr": "count by (service_version) (topk by (app_installation_id) (1, max_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} | app_installation_id!=\"\" | service_version!=\"\" | label_format reported_ms=\"{{ __timestamp__ | unixEpochMillis }}\" | unwrap reported_ms | __error__=\"\" [$__range]) by (app_installation_id, service_version)))",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "${__data.fields.service_version}",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": true,
+          "fields": "",
+          "limit": 10000
+        },
+        "pieType": "donut",
+        "displayLabels": [
+          "name",
+          "percent"
+        ],
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "right",
+          "values": [
+            "value",
+            "percent"
+          ]
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "title": "Reporting sessions by app version",
+      "description": "Counts each session that sent logs during the selected range once. Relaunching the app starts a new session.",
+      "type": "bargauge",
+      "datasource": {
+        "type": "loki",
+        "uid": "$loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "$loki"
+          },
+          "expr": "count by (service_version) (sum by (service_version, session_id) (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} | service_version!=\"\" | session_id!=\"\" | keep service_version, session_id [$__range])))",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Value #A",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "${__data.fields.service_version}",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": true,
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "sizing": "manual",
+        "minVizHeight": 16,
+        "maxVizHeight": 44,
+        "namePlacement": "left",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 18
+        }
+      }
+    },
+    {
+      "id": 15,
+      "title": "Errors by app version",
+      "description": "Total error records by client version. A single session can report multiple errors.",
+      "type": "bargauge",
+      "datasource": {
+        "type": "loki",
+        "uid": "$loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 30,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "$loki"
+          },
+          "expr": "sum by (service_version) (count_over_time({service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} | severity_text=\"ERROR\" | service_version!=\"\" | keep service_version [$__range]))",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Value #A",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "${__data.fields.service_version}",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "red"
+          },
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": true,
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "sizing": "manual",
+        "minVizHeight": 16,
+        "maxVizHeight": 44,
+        "namePlacement": "left",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 18
+        }
+      }
+    },
+    {
+      "id": 13,
+      "title": "Recent errors and warnings",
+      "description": "Expand a record for version, session and available diagnostics. Open in Explore to follow a session or execution.",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "$loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "$loki"
+          },
+          "expr": "{service_name=\"ai-chat\", deployment_environment_name=~\"$environment\"} | severity_text=~\"ERROR|WARN\" | line_format \"[{{.deployment_environment_name}}{{with .service_version}} · {{.}}{{end}}] {{.severity_text}} · {{.app_log_source}} · {{__line__}}{{with .agent}} {{.}}{{end}}{{with .agentPhase}} / {{.}}{{end}}{{with .startupStage}} / {{.}}{{end}}{{with .state}} / {{.}}{{end}}\"",
+          "legendFormat": "",
+          "queryType": "range",
+          "editorMode": "code",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "sortOrder": "Descending",
+        "showLabels": false,
+        "wrapLogMessage": true,
+        "enableLogDetails": true
+      }
+    }
+  ]
+}

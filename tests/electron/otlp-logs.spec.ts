@@ -1,5 +1,5 @@
 ﻿import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -178,6 +178,40 @@ describe('OTLP HTTP logging', () => {
     expect(count).toBe(EXPORT_QUEUE_LIMIT + EXPORT_BATCH_LIMIT);
   });
 
+  it('keeps a remote-only installation ID across upgrades and separates user data folders', async () => {
+    const target = await receiver((response) => response.end());
+    async function launch(userData: string, version: string) {
+      logger = new LoggerService();
+      await logger.initialize({ userData, version, environment: 'test', remote: { endpoint: target.endpoint } });
+      logger.info('app.started');
+      await logger.shutdown();
+      const id = await readFile(join(userData, 'telemetry-installation-id'), 'utf8');
+      expect(id).toMatch(/^[a-f0-9-]{36}$/);
+      const payload = target.requests.at(-1)!.body.toString('utf8');
+      expect(payload).toContain('app.installation.id');
+      expect(payload).toContain(id);
+      expect(await readFile(join(userData, 'logs', 'application.jsonl'), 'utf8')).not.toContain(id);
+      return id;
+    }
+    const id = await launch(directory, '1.0.0');
+    expect(await launch(directory, '2.0.0')).toBe(id);
+    expect(await launch(join(directory, 'other'), '2.0.0')).not.toBe(id);
+  });
+
+  it('exports without an installation ID if its file is invalid', async () => {
+    const target = await receiver((response) => response.end());
+    await writeFile(join(directory, 'telemetry-installation-id'), 'private contents');
+    await logger.initialize({
+      userData: directory, version: '1', environment: 'test', remote: { endpoint: target.endpoint },
+    });
+    logger.info('app.started');
+    await logger.shutdown();
+    const payload = target.requests[0].body.toString('utf8');
+    expect(payload).toContain('app.started');
+    expect(payload).not.toContain('app.installation.id');
+    expect(payload).not.toContain('private contents');
+  });
+
   it('reports failed exports through local logs only', async () => {
     const target = await receiver((response) => {
       response.statusCode = 400;
@@ -207,6 +241,7 @@ describe('OTLP HTTP logging', () => {
     logger.info('app.started');
     await logger.shutdown();
     expect(target.requests).toHaveLength(0);
+    await expect(readFile(join(directory, 'telemetry-installation-id'))).rejects.toMatchObject({ code: 'ENOENT' });
 
     logger = new LoggerService();
     await logger.initialize(enabled);

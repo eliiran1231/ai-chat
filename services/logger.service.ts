@@ -1,4 +1,5 @@
 ﻿import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { LoggerOptions } from '../interfaces/logger/LoggerOptions.js';
 import type { LogRecord } from '../interfaces/logger/LogRecord.js';
@@ -13,6 +14,29 @@ import {
 } from '../shared/logging/log-entry.js';
 import { LocalLogWriter } from './local-log-writer.js';
 import type { OtlpLogs, RemoteLoggingConfig } from './otlp-logs.js';
+
+async function installationId(userData: string): Promise<string | undefined> {
+  const file = join(userData, 'telemetry-installation-id');
+  try {
+    await mkdir(userData, { recursive: true });
+    const id = randomUUID();
+    try {
+      await writeFile(file, id, { flag: 'wx', mode: 0o600 });
+      return id;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+
+    // Only export a UUID we could have generated, never arbitrary file contents.
+    const stored = await readFile(file, 'utf8');
+    if (/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(stored)) {
+      return stored;
+    }
+  } catch {
+    // Keep exporting without an ID if persistence is unavailable.
+  }
+  return undefined;
+}
 
 export class LoggerService {
   private session?: LogSession;
@@ -31,7 +55,7 @@ export class LoggerService {
     };
     this.session = session;
     this.local = new LocalLogWriter(join(options.userData, 'logs'));
-    if (options.remote) this.initialization = this.initializeRemote(options.remote, session);
+    if (options.remote) this.initialization = this.initializeRemote(options.remote, session, options.userData);
     return this.initialization ?? Promise.resolve();
   }
 
@@ -98,11 +122,12 @@ export class LoggerService {
     if (entry) this.write(entry, true);
   }
 
-  private async initializeRemote(remote: RemoteLoggingConfig, session: LogSession): Promise<void> {
+  private async initializeRemote(remote: RemoteLoggingConfig, session: LogSession, userData: string): Promise<void> {
     try {
       const { OtlpLogs } = await import('./otlp-logs.js');
+      const id = await installationId(userData);
       if (this.stopping) return;
-      this.remote = new OtlpLogs(remote, session, () => this.reportExportFailure());
+      this.remote = new OtlpLogs(remote, { ...session, installationId: id }, () => this.reportExportFailure());
     } catch {
       this.localWarning('logging.export_init_failed');
     }
