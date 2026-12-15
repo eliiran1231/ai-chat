@@ -33,6 +33,8 @@ import {
   ProviderSelectionDialogData,
 } from '../provider-selection-dialog-component/provider-selection-dialog-component';
 import { TranslatePipe } from '../shared/translate.pipe';
+import { AlertService } from '../../services/alert.service';
+import { LanguageService } from '../../services/language.service';
 
 @Component({
   selector: 'app-home',
@@ -57,6 +59,8 @@ export class HomeComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private dialog = inject(Dialog);
+  private readonly alerts = inject(AlertService);
+  private readonly language = inject(LanguageService);
   private routeId = toSignal(this.route.paramMap.pipe(map((params) => params.get('id'))));
   chatService = inject(ChatService);
   searchTerm = signal('');
@@ -145,8 +149,10 @@ export class HomeComponent implements OnInit {
 
     dialogRef.closed.subscribe(async (provider) => {
       if (!provider) return;
-      const chat = await this.chatService.createChat(undefined, provider);
-      await this.openChat(chat);
+      const chat = await this.chatService.createChat(undefined, provider).catch(() => {
+        this.alerts.toast(this.language.translate('common.unavailable'));
+      });
+      if (chat) await this.openChat(chat);
     });
   }
 
