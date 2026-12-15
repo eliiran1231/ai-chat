@@ -85,7 +85,7 @@ describe('AnswerSheetComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(component.finalAnswers).toEqual([answers[0]]);
+    expect(component.finalAnswers).toBe(answers[0]);
   });
 
   it('confirms multiple answers from checkbox controls on submit', async () => {

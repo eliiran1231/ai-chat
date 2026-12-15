@@ -21,7 +21,7 @@ export class Agent {
     lastQuestion?: Question;
     lastMessage?: Message;
     readonly SEPARATOR: string = ', ';
-    readonly SERIALIZEDֹֹֹֹֹֹֹֹֹֹֹ_SEPARATOR: string = '\u201A';
+    readonly SERIALIZEDֹֹֹֹֹֹֹֹֹֹֹ_SEPARATOR: string = '\u201A ';
     private onMessageDeletedHandler?: Subscription;
     private onMessageEditedHandler?: Subscription;
     private onBatchDeletedHandler?: Subscription;
