@@ -8,7 +8,7 @@ import { ChatService } from '../services/chat.service';
 import { LoggerService } from '../services/logger.service';
 import { ElectronInvocationError } from '../services/electron.service';
 import { createChatManagerStub } from '../testing/chat-manager.stub';
-import type { AgentExecutionContext } from '../errors/AgentExecutionContext';
+import type { AgentExecutionContext } from '../interfaces/AgentExecutionContext';
 import { AgentResponseDeliveryError } from '../errors/AgentResponseDeliveryError';
 import { MessageWriteError } from '../errors/MessageWriteError';
 import { MessageStatus } from '../enums/MessagesStatus';
@@ -142,7 +142,7 @@ describe('agent logging during chat operations', () => {
     });
     await supporter.setAgent(agent);
 
-    await expect(supporter.respond()).rejects.toBe(failure);
+    await expect(agent.requestResponse()).rejects.toBe(failure);
     const [, context] = logger.debug.mock.calls[0];
     expect(logger.debug).toHaveBeenCalledExactlyOnceWith('agent.started', context);
     expect(logger.error).toHaveBeenCalledExactlyOnceWith('agent.failed', failure, {
@@ -163,6 +163,7 @@ describe('agent logging during chat operations', () => {
       } },
       { provide: ChatService, useValue: {} },
     ] }));
+    const onError = vi.spyOn(agent, 'onError');
     const send = vi.spyOn(supporter, 'sendMessage');
     const persist = vi.spyOn(manager, 'requestMessageSend');
     if (writeFailure) persist.mockRejectedValueOnce(writeFailure);
@@ -170,11 +171,12 @@ describe('agent logging during chat operations', () => {
     await supporter.setAgent(agent);
     chat.messages.set([new Message('question', { from: { type: 'client' } })]);
 
+    await supporter.respond();
     if (writeFailure) {
-      await expect(supporter.respond()).rejects.toBe(writeFailure);
+      expect(onError).toHaveBeenCalledExactlyOnceWith(writeFailure);
       expect(logger.error).not.toHaveBeenCalled();
     } else {
-      await expect(supporter.respond()).rejects.toBeInstanceOf(AgentResponseDeliveryError);
+      expect(onError).toHaveBeenCalledExactlyOnceWith(expect.any(AgentResponseDeliveryError));
       expect(logger.error).toHaveBeenCalledExactlyOnceWith(
         'agent.failed', expect.any(AgentResponseDeliveryError),
         expect.objectContaining({ agent: agentName, agentPhase: 'send_response' }),
@@ -206,13 +208,14 @@ describe('agent logging during chat operations', () => {
 
   it('reports a failed validation reply through the agent response boundary', async () => {
     const { chat, supporter, logger, injector } = createChat();
-    await supporter.setAgent(new TestAgent(injector));
+    const agent = new TestAgent(injector);
+    await supporter.setAgent(agent);
     await supporter.ask(new Question('Choose yes', { validator: /^yes$/ }));
     chat.messages.update(messages => [...messages, new Answer('no', { from: { type: 'client' } })]);
     const failure = new Error('Could not send the validation reply');
     vi.spyOn(supporter, 'sendMessage').mockRejectedValueOnce(failure);
 
-    await expect(supporter.respond()).rejects.toBe(failure);
+    await expect(agent.requestResponse()).rejects.toBe(failure);
     expect(logger.error).toHaveBeenCalledExactlyOnceWith(
       'agent.failed', failure, expect.objectContaining({ agent: agentName }),
     );

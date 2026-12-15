@@ -45,8 +45,6 @@ export class AiAgent extends Agent {
     });
 
     context.phase = "send_response";
-    if (!await this.supporter.sendMessage(aiMessage)) {
-      throw new AgentResponseDeliveryError();
-    }
+    await this.supporter.sendMessage(aiMessage);
   }
 }

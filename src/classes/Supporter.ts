@@ -11,6 +11,7 @@ import { signal, Signal, type Type } from "@angular/core";
 import { syncedSignal, SyncedSignal } from "../signals/syncedSignal";
 import { MessageCollection } from "./MessageCollection";
 import { OperationsNegotiator } from "../interfaces/OperationsNegotiator";
+import { AgentResponseDeliveryError } from "../errors/AgentResponseDeliveryError";
 
 export class Supporter extends SyncedEntity {
     public readonly id!: Signal<Uuid>;
@@ -88,7 +89,7 @@ export class Supporter extends SyncedEntity {
         this.chat.messages.update((msgs: Message[]) => [...msgs, message]);
         message.status.set(await this.chat['manager'].requestMessageSend(message));
         if (message.status() === MessageStatus.Failed) {
-            return false;
+            throw new AgentResponseDeliveryError();
         }
         if(!this.chat.active()) this.chat.unreadCount.update((count) => count + 1);
         else message.status.set(MessageStatus.Read);
