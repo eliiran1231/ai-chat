@@ -134,7 +134,6 @@ export function coerceValidatorSpec(value: unknown): ValidatorSpec | undefined {
     return value;
   }
 
-  console.warn('Unknown validator spec encountered. Ignoring persisted validator.', value);
   return undefined;
 }
 

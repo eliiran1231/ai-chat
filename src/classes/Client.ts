@@ -43,12 +43,14 @@ export class Client {
         message.from.set({ type: 'client' });
         message.setChat(this.chat);
         this.chat.messages.update(msgs => [...msgs, message]);
-        message.status.set(await this.chat['manager'].requestMessageSend(message));
+        const status = await this.chat['manager'].requestMessageSend(message).catch(()=>MessageStatus.Failed)
+        message.status.set(status);
         if (message.status() === MessageStatus.Failed) {
             return false;
         }
         this.onMessageAdded.next(message);
-        this.chat.supporter.respond()
+        // The agent reports response failures before rejecting.
+        void this.chat.supporter.respond();
         
         return true;
     }

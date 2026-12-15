@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { ElectronService } from './electron.service';
+import { MessageWriteError } from '../errors/MessageWriteError';
 import { ChatRecord } from '../interfaces/db/ChatRecord';
 import { CreateChatRecordInput } from '../interfaces/db/CreateChatRecordInput';
 import { CreateMessageRecordInput } from '../interfaces/db/CreateMessageRecordInput';
@@ -47,7 +48,9 @@ export class DbService {
   }
 
   async createMessage(message: CreateMessageRecordInput): Promise<MessageRecord> {
-    return this.electronService.invoke<MessageRecord>('db:createMessage', message);
+    const result = await this.electronService.invoke<MessageRecord | null>('db:createMessage', message);
+    if (result === null) throw new MessageWriteError();
+    return result;
   }
 
   async commitMessage(message: CommitMessageInput){

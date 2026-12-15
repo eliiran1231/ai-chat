@@ -1,16 +1,18 @@
+import { LoggerService } from './logger.service';
 import { Injectable, inject } from '@angular/core';
 import DOMPurify from 'dompurify';
 
 import { Chat } from '../classes/Chat';
 import { Message } from '../classes/Message';
 import { NotificationSettingsService, NotificationSound } from './notification-settings.service';
-import { ElectronService } from './electron.service';
+import { ElectronInvocationError, ElectronService } from './electron.service';
 import { LanguageService } from './language.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class AppNotificationService {
+  private readonly logger = inject(LoggerService);
   private notificationSettingsService = inject(NotificationSettingsService);
   private electronService = inject(ElectronService);
   private languageService = inject(LanguageService);
@@ -113,7 +115,7 @@ export class AppNotificationService {
     try {
       return await this.electronService.invoke<boolean>('system:shouldShowNotifications');
     } catch (error) {
-      console.warn('Unable to determine the window state for notifications.', error);
+      if (!(error instanceof ElectronInvocationError)) this.logger.error('ui.notifications_failed', error);
       return document.visibilityState !== 'visible';
     }
   }

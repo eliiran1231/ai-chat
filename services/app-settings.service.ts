@@ -1,6 +1,7 @@
 import { app } from 'electron';
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import { loggerService } from './logger.service.js';
 
 export interface GeneralSettings {
   startAtLogin: boolean;
@@ -75,7 +76,7 @@ export class AppSettingsService {
       const code = isRecord(error) ? error['code'] : undefined;
 
       if (code !== 'ENOENT') {
-        console.warn('Failed to load app settings. Using defaults.', error);
+        loggerService.warn('settings.load_failed', { operation: 'load' });
       }
 
       this.generalSettings = { ...DEFAULT_GENERAL_SETTINGS };

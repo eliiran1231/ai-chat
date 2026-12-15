@@ -1,6 +1,7 @@
 import { Inject, Injectable, Injector, Type } from '@angular/core';
 import { Agent } from '../classes/Agent';
 import { REGISTERED_AGENTS } from './agents.module';
+import { UnregisteredAgentError } from '../errors/UnregisteredAgentError';
 
 @Injectable({
   providedIn: 'root',
@@ -42,7 +43,7 @@ export class AgentsService {
     const cached = this.cache.get(agentClass);
     if (cached) return cached;
     const entry = this.entries.find(([, registeredClass]) => registeredClass === agentClass);
-    if (!entry) throw new Error('Agent is not registered in AgentsService');
+    if (!entry) throw new UnregisteredAgentError();
     this.cache.set(agentClass, entry[0]);
     return entry[0];
   }

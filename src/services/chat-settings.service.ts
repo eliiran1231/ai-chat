@@ -1,4 +1,5 @@
-import { Injectable, signal } from '@angular/core';
+import { LoggerService } from './logger.service';
+import { Injectable, inject, signal } from '@angular/core';
 
 export interface ChatSettings {
   enterSendsMessage: boolean;
@@ -20,6 +21,7 @@ const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   providedIn: 'root',
 })
 export class ChatSettingsService {
+  private readonly logger = inject(LoggerService);
   readonly settings = signal<ChatSettings>(this.loadSettings());
 
   updateSetting<K extends ChatSettingKey>(key: K, value: ChatSettings[K]): void {
@@ -70,7 +72,7 @@ export class ChatSettingsService {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
     } catch (error) {
-      console.warn('Unable to save chat settings locally:', error);
+      this.logger.error('ui.preferences_failed', error, { operation: 'save' });
     }
   }
 }
