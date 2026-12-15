@@ -55,7 +55,7 @@ export class AnswerSheetComponent {
   answerSearchTerm = signal('');
   isSearchOpen = signal(false);
   isShown = signal(true);
-  finalAnswers?: Answer[];
+  finalAnswers?: Answer | Answer[];
 
   constructor() {
     this.dialogRef.backdropClick.subscribe(() => {
@@ -78,7 +78,7 @@ export class AnswerSheetComponent {
     }
 
     this.selectedSingleAnswerIndex.set(answerIndex);
-    this.finalAnswers = [answer];
+    this.finalAnswers = answer;
     this.close();
   }
 
