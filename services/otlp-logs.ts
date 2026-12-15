@@ -3,7 +3,7 @@ import { Agent as HttpsAgent } from 'node:https';
 import { release } from 'node:os';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
 import { resourceFromAttributes } from '@opentelemetry/resources';
-import { BatchLogRecordProcessor, LoggerProvider, type LogRecordExporter } from '@opentelemetry/sdk-logs';
+import { BatchLogRecordProcessor, LoggerProvider, type LogRecordExporter, type ReadableLogRecord } from '@opentelemetry/sdk-logs';
 import type { LogRecord } from '../interfaces/logger/LogRecord.js';
 import type { LogSession } from '../interfaces/logger/LogSession.js';
 
@@ -17,7 +17,7 @@ const severityNumbers = { DEBUG: 5, INFO: 9, WARN: 13, ERROR: 17 } as const;
 export const EXPORT_QUEUE_LIMIT = 256;
 export const EXPORT_BATCH_LIMIT = 128;
 
-function logsEndpoint(endpoint: string): URL {
+function checkTransportSettings(): void {
   // The SDK merges ambient headers by default, which could forward credentials.
   const unsupportedSettings = [
     'OTEL_EXPORTER_OTLP_HEADERS',
@@ -28,7 +28,10 @@ function logsEndpoint(endpoint: string): URL {
   if (unsupportedSettings.some((key) => process.env[key])) {
     throw new Error('Ambient OTLP transport settings are unsupported.');
   }
+}
 
+function logsEndpoint(endpoint: string): URL {
+  checkTransportSettings();
   const url = new URL(endpoint);
   const hasCredentials = url.username || url.password;
   const hasQueryOrFragment = url.href.includes('?') || url.href.includes('#');
@@ -42,28 +45,42 @@ function logsEndpoint(endpoint: string): URL {
 }
 
 function createExporter(url: URL, timeoutMs: number, onFailure: () => void): LogRecordExporter {
-  const agent = url.protocol === 'https:'
-    ? new HttpsAgent({ keepAlive: false, rejectUnauthorized: true })
-    : new HttpAgent({ keepAlive: false });
-  const exporter = new OTLPLogExporter({
-    url: url.href,
-    timeoutMillis: timeoutMs,
-    concurrencyLimit: 1,
-    httpAgentOptions: async () => agent,
-  });
+  let active = Promise.resolve();
+
+  async function sendBatch(records: ReadableLogRecord[]): Promise<boolean> {
+    // The SDK caches the agent, so scope both to this batch and its retries.
+    checkTransportSettings();
+    const agent = url.protocol === 'https:'
+      ? new HttpsAgent({ keepAlive: false, rejectUnauthorized: true })
+      : new HttpAgent({ keepAlive: false });
+    const exporter = new OTLPLogExporter({
+      url: url.href,
+      timeoutMillis: timeoutMs,
+      concurrencyLimit: 1,
+      httpAgentOptions: async () => agent,
+    });
+
+    // The SDK's inactivity timeout alone allows a slow response to run indefinitely.
+    let expired = false;
+    const deadline = setTimeout(() => {
+      expired = true;
+      agent.destroy();
+    }, timeoutMs);
+    try {
+      return await new Promise<boolean>((resolve) => {
+        exporter.export(records, (result) => resolve(result.code === 0 && !expired));
+      });
+    } finally {
+      clearTimeout(deadline);
+      if (!expired) agent.destroy();
+      await exporter.shutdown();
+    }
+  }
 
   return {
     export(records, done) {
-      // Bound the entire request, including retries, beyond the SDK's inactivity timeout.
-      let expired = false;
-      const deadline = setTimeout(() => {
-        expired = true;
-        agent.destroy();
-      }, timeoutMs);
-
-      function finish(success: boolean) {
-        clearTimeout(deadline);
-        if (success && !expired) {
+      active = sendBatch(records).catch(() => false).then((success) => {
+        if (success) {
           done({ code: 0 });
           return;
         }
@@ -71,24 +88,11 @@ function createExporter(url: URL, timeoutMs: number, onFailure: () => void): Log
         // Exporter errors may contain an untrusted response body.
         onFailure();
         done({ code: 1, error: new Error('OTLP log export failed.') });
-      }
-
-      try {
-        exporter.export(records, (result) => finish(result.code === 0));
-      } catch {
-        finish(false);
-      }
+      });
     },
 
-    forceFlush: () => exporter.forceFlush(),
-
-    async shutdown() {
-      try {
-        await exporter.shutdown();
-      } finally {
-        agent.destroy();
-      }
-    },
+    forceFlush: () => active,
+    shutdown: () => active,
   };
 }
 

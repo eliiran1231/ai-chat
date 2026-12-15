@@ -118,24 +118,52 @@ describe('OTLP HTTP logging', () => {
     expect(failed).not.toHaveBeenCalled();
   });
 
-  it('times out a receiver that does not respond and reports permanent failures', async () => {
-    const stalled = await receiver(() => {});
+  it('exports the next batch through the same logger after a timeout', async () => {
+    let ready = false;
+    const target = await receiver((response) => {
+      if (ready) response.end();
+    });
     const failed = vi.fn();
-    const logs = exporter(stalled.endpoint, failed, 150);
+    const logs = exporter(target.endpoint, failed, 150);
     logs.emit(logRecord(21));
-    await logs.shutdown();
-    expect(stalled.requests).toHaveLength(1);
-    expect(failed).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledOnce());
+    expect(target.requests).toHaveLength(1);
 
+    ready = true;
+    logs.emit(logRecord(23));
+    await logs.shutdown();
+    expect(target.requests).toHaveLength(2);
+    expect(target.requests[1].body.toString()).toContain('test-record-23.');
+    expect(failed).toHaveBeenCalledOnce();
+  });
+
+  it('enforces the deadline even when the receiver keeps sending data', async () => {
+    const target = await receiver((response) => {
+      const interval = setInterval(() => response.write(' '), 25);
+      const end = setTimeout(() => response.end(), 750);
+      response.on('close', () => {
+        clearInterval(interval);
+        clearTimeout(end);
+      });
+    });
+    const failed = vi.fn();
+    const logs = exporter(target.endpoint, failed, 200);
+    logs.emit(logRecord(24));
+    await logs.shutdown();
+    expect(target.requests).toHaveLength(1);
+    expect(failed).toHaveBeenCalledOnce();
+  });
+
+  it('reports permanent failures without exposing the response', async () => {
     const target = await receiver((response) => {
       response.statusCode = 400;
       response.end('private-server-response');
     });
-    const permanentlyFailed = vi.fn();
-    const other = exporter(target.endpoint, permanentlyFailed);
-    other.emit(logRecord(22));
-    await other.shutdown();
-    expect(permanentlyFailed).toHaveBeenCalledExactlyOnceWith();
+    const failed = vi.fn();
+    const logs = exporter(target.endpoint, failed);
+    logs.emit(logRecord(22));
+    await logs.shutdown();
+    expect(failed).toHaveBeenCalledExactlyOnceWith();
     expect(target.requests).toHaveLength(1);
   });
 
