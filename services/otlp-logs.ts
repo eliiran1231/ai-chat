@@ -116,13 +116,16 @@ function createProcessor(
   });
 }
 
-function createResource(session: LogSession) {
+type ExportSession = LogSession & { installationId?: string };
+
+function createResource(session: ExportSession) {
   return resourceFromAttributes({
     'service.name': 'ai-chat',
     'service.version': session.version,
     'deployment.environment': session.environment,
     'deployment.environment.name': session.environment,
     'session.id': session.sessionId,
+    ...(session.installationId && { 'app.installation.id': session.installationId }),
     'process.runtime.name': 'Electron',
     'process.runtime.version': process.versions['electron'] ?? process.versions.node,
     'os.type': process.platform === 'win32' ? 'windows' : process.platform,
@@ -135,7 +138,7 @@ export class OtlpLogs {
   private readonly provider: LoggerProvider;
   private readonly logger: ReturnType<LoggerProvider['getLogger']>;
 
-  constructor(config: RemoteLoggingConfig, session: LogSession, onFailure: () => void) {
+  constructor(config: RemoteLoggingConfig, session: ExportSession, onFailure: () => void) {
     this.provider = new LoggerProvider({
       resource: createResource(session),
       processors: [createProcessor(config, onFailure)],

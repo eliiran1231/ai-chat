@@ -72,6 +72,26 @@ otelcol.exporter.otlphttp "loki" {
 
 See the [Alloy OTLP receiver reference](https://grafana.com/docs/alloy/latest/reference/components/otelcol/otelcol.receiver.otlp/) and [Loki OTLP ingestion guide](https://grafana.com/docs/loki/latest/send-data/otel/).
 
+## Grafana overview
+
+1. Enable OTLP export and route logs to Loki as described above. Keep debug records for completed agent runs and duration measurements.
+2. Add Loki as a Grafana data source. In **Dashboards → New → Import dashboard**, upload [ai-chat-overview.json](../grafana/ai-chat-overview.json) and click **Import**.
+3. Open **AI Chat · Overview**, choose the Loki source under **Logs** and select an environment. **All** combines packaged builds (`production`) and source runs (`development`).
+
+The dashboard opens on the last hour in UTC. The top row counts records over the selected range. A nonzero warning count turns orange. Failed runs and errors turn red on the first occurrence. An empty stream leaves the stats without data. Look at **Log records** before interpreting a zero, since an idle client and a broken exporter can both stop producing records.
+
+The trends count events in rolling five-minute windows. The breakdowns use the selected range. Completed run duration measures the 95th percentile of successful agent executions. Failed runs count `agent.failed` only. Check **Errors and warnings by source** for other failures, including message writes and agent initialization. PowerSync counts state changes and failure records with a destination state. Expand a recent log for context or open the panel in Explore to filter by `session_id` or `correlationId`.
+
+**Reporting installations by app version** shows the count and percentage of reporting installations on each version. The chart uses the most recent log timestamp for each installation in the selected environment and time range, including after an upgrade or rollback. For a release rollout, select **production** and a range long enough to include occasional users. Clients that send no logs and older builds without an installation ID are excluded.
+
+When remote logging is enabled, Electron creates a random UUID in `<Electron userData>/telemetry-installation-id`. The OTLP resource attribute `app.installation.id` links sessions across launches and upgrades. Keep `app_installation_id` in Loki structured metadata. Each user data directory represents one installation. Clearing it resets the ID and copying it can merge installations. The ID contains no account or hardware information. If the file is invalid or unavailable, export continues without the ID. To reset it, quit the app and delete the file.
+
+**Reporting sessions by app version** counts distinct `session_id` values per `service_version` among logs received in the selected range. Each app launch creates a new session, so one device can contribute several sessions. **Errors by app version** counts individual error records. Recent warnings and errors also show the version beside the environment.
+
+The queries expect native Loki OTLP ingestion with `service_name` and `deployment_environment_name` indexed. To check the stream in Explore, run `{service_name="ai-chat", deployment_environment_name=~".+"}` and inspect a record for `severity_text` and `app_log_source`. Keep high-cardinality fields such as session IDs in structured metadata.
+
+Edit [overview.ts](../grafana/overview.ts) and run `node grafana/overview.ts` with Node 24 from the repository root to regenerate the JSON. Commit both files. The generator reads the log catalog because some Loki versions discard the OTLP event name. Changing a catalog message can affect matches for older logs. The Electron test suite checks the generated file against the current catalog.
+
 ## Troubleshooting
 
 - Open the newest JSON Lines file and look for `logging.export_init_failed` or `logging.export_failed`. Export errors go to the local sink only and repeated failures are rate-limited.
