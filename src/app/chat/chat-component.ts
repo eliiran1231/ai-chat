@@ -288,11 +288,12 @@ export class ChatComponent {
   }
 
   onScrollbarUpdate(): void {
-    !this.awayFromBottom() && this.scrollToBottom();
+    if (!this.awayFromBottom()) void this.scrollToBottom();
+    else if (!this.scrollbar.adapter.isVerticallyScrollable()) this.hideScrollButton();
   }
 
   showScrollButton() {
-    this.awayFromBottom.set(true);
+    this.awayFromBottom.set(this.scrollbar.adapter.isVerticallyScrollable());
   }
 
   hideScrollButton() {
