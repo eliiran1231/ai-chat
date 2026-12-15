@@ -13,6 +13,8 @@ export class Agent {
     supporter!: Supporter;
     lastQuestion?: Question;
     lastMessage?: Message;
+    readonly SEPARATOR: string = ', ';
+    readonly SERIALIZEDֹֹֹֹֹֹֹֹֹֹֹ_SEPARATOR: string = '\u201A';
     private onMessageDeletedHandler?: Subscription;
     private onMessageEditedHandler?: Subscription;
     private onBatchDeletedHandler?: Subscription;
@@ -20,15 +22,15 @@ export class Agent {
     private onAnswerSelectedHandler?: Subscription;
     private _name?: string;
     private agentService: AgentsService;
-    set name(name: string){
-        if(this._name) throw new Error("this agent name was already set and cannot be changed");
+    set name(name: string) {
+        if (this._name) throw new Error("this agent name was already set and cannot be changed");
         this._name = name;
     }
     get name(): string {
-        if(!this._name) this._name = this.agentService.getAgentName(this);
+        if (!this._name) this._name = this.agentService.getAgentName(this);
         return this._name;
     }
-    
+
     constructor(injector: Injector) {
         this.agentService = injector.get(AgentsService);
     }
@@ -57,12 +59,12 @@ export class Agent {
         this.chat = chat;
         this.supporter = supporter;
         this.lastQuestion = this.findLastSupporterQuestion(chat.messages());
-        this.onAnswerSelectedHandler = chat.user.onAnswerSelected.subscribe(({answer, associatedQuestion, associatedQuestionIndex }) => this.onAnswerSelected(answer, associatedQuestion, associatedQuestionIndex as number));
+        this.onAnswerSelectedHandler = chat.user.onAnswerSelected.subscribe(({ answer, associatedQuestion, associatedQuestionIndex }) => this.onAnswerSelected(answer, associatedQuestion, associatedQuestionIndex as number));
         this.onBatchDeletedHandler = chat.onMessagesDeleted.subscribe(this.onMessagesDeleted.bind(this));
         this.onBatchEditedHandler = chat.onMessagesEdited.subscribe(this.onMessagesEdited.bind(this));
     }
 
-    respond() : void | Promise<void> {
+    respond(): void | Promise<void> {
         this.lastMessage = this.chat.messages().at(-1);
         if (!this.lastMessage) {
             throw new Error("respond was called but there is nothing to respond to");
@@ -84,11 +86,14 @@ export class Agent {
         throw new Error("validation didnt pass");
     }
 
-    private joinedAnswer(answer: Answer | readonly Answer[]): Answer {
-        if (answer instanceof Answer) {
-            return answer.clone();
+    private joinedAnswer(answers: Answer | readonly Answer[]): Answer {
+        if (answers instanceof Answer) {
+            return answers.clone();
         }
-        return new Answer(answer.map(a => a.value()).join(', '));
+
+        return new Answer(answers.map(answer =>
+            answer.value().replaceAll(this.SEPARATOR, this.SERIALIZEDֹֹֹֹֹֹֹֹֹֹֹ_SEPARATOR)).join(this.SEPARATOR)
+        );
     }
 
     onAnswerSelected(answer: Answer | Answer[], associatedQuestion: Question, associatedQuestionIndex: number) {
@@ -117,7 +122,7 @@ export class Agent {
         this.lastQuestion = this.findLastSupporterQuestion(this.chat.messages());
         this.lastMessage = this.chat.messages().at(-1);
         const sender = this.findLastSupporterMessage(this.chat.messages())?.from();
-        if (!sender?.senderClass || sender.senderClass === this.constructor) return; 
+        if (!sender?.senderClass || sender.senderClass === this.constructor) return;
         const newAgent = this.agentService.getAgentByClass(sender.senderClass);
         await this.supporter.setAgent(newAgent);
     }
