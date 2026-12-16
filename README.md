@@ -28,6 +28,7 @@ Start with the [documentation index](docs/README.md) or the [getting-started gui
 | Languages and RTL | [Localization](docs/localization.md) |
 | Storage integrations | [Chat providers](docs/chats/providers.md) |
 | Authentication and sync | [Authentication](docs/authentication/introduction.md) |
+| Logs and monitoring | [Application logging and Grafana overview](docs/logging.md#grafana-overview) |
 | Test strategy | [Testing](docs/testing.md) |
 | Backend requirements | [PowerSync backend contract](docs/powersync-backend-contract.md) |
 

@@ -20,6 +20,8 @@
           <p class="file-extension">{{ 'file.type' | translate }}: {{ info.extension }}</p>
         </div>
       }
+    } @else if (failed()) {
+      <div id="loading-preview" role="status">{{ 'common.unavailable' | translate }}</div>
     } @else {
       <div id="loading-preview">{{ 'common.loading' | translate }}</div>
     }

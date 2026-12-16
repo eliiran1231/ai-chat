@@ -1,4 +1,4 @@
-import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import type { IpcMainInvokeEvent } from 'electron';
 import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 import { registerAttachmentHandlers } from '../../ipc/attachment.handler.ts';
 import { attachmentService } from '../../services/attachment.service.js';
@@ -7,14 +7,18 @@ import {
   rendererEntryUrl,
   setTrustedIpcSender,
   withIpcErrorHandling,
-} from '../../ipc/ipc-handler.ts';
+} from '../../ipc/ipc-handler.js';
+import { loggerService } from '../../services/logger.service.js';
+import { registerMessageHandlers } from '../../ipc/message.handler.ts';
+import { registerSettingsHandlers } from '../../ipc/settings.handler.ts';
+import { appSettingsService } from '../../services/app-settings.service.js';
 
-vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
+const { handle, createMessage } = vi.hoisted(() => ({ handle: vi.fn(), createMessage: vi.fn() }));
+vi.mock('electron', () => ({ ipcMain: { handle } }));
+vi.mock('../../services/message.service.js', () => ({ messageService: { createMessage } }));
 vi.mock('../../services/attachment.service.js', () => ({
   attachmentService: { getFileMetaData: vi.fn() },
 }));
-// Share the trusted sender with the handler even when compiled .js files exist.
-vi.mock('../../ipc/ipc-handler.js', () => import('../../ipc/ipc-handler.ts'));
 
 function createEvent(url = rendererEntryUrl): IpcMainInvokeEvent {
   const frame = { url };
@@ -32,17 +36,16 @@ describe('IPC sender validation', () => {
     setTrustedIpcSender(event.sender);
     const handler = vi.fn((_event: IpcMainInvokeEvent, value: string) => value);
 
-    await expect(withIpcErrorHandling(handler)(event, 'result')).resolves.toBe('result');
+    await expect(withIpcErrorHandling(handler, null)(event, 'result')).resolves.toBe('result');
     expect(handler).toHaveBeenCalledExactlyOnceWith(event, 'result');
   });
 
   it('routes attachment metadata requests only for the trusted renderer', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
     registerAttachmentHandlers();
-    const handle = vi.mocked(ipcMain.handle).mock.calls.find(
+    const invoke = handle.mock.calls.find(
       ([channel]) => channel === FILE_CHANNELS.filesMetaData,
     )?.[1];
-    assert.isDefined(handle);
+    assert.isDefined(invoke);
     const event = createEvent();
     setTrustedIpcSender(event.sender);
     const request = { chatId: 'chat-id', attachmentID: 'attachment-id' };
@@ -55,9 +58,9 @@ describe('IPC sender validation', () => {
     };
     vi.mocked(attachmentService.getFileMetaData).mockResolvedValue(metadata);
 
-    await expect(handle(createEvent(), request)).rejects.toThrow('Untrusted IPC sender.');
+    await expect(invoke(createEvent(), request)).rejects.toThrow('Untrusted IPC sender.');
     expect(attachmentService.getFileMetaData).not.toHaveBeenCalled();
-    await expect(handle(event, request)).resolves.toEqual(metadata);
+    await expect(invoke(event, request)).resolves.toEqual(metadata);
     expect(attachmentService.getFileMetaData).toHaveBeenCalledExactlyOnceWith(
       request.chatId,
       request.attachmentID,
@@ -68,7 +71,7 @@ describe('IPC sender validation', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const trustedEvent = createEvent();
     const handler = vi.fn();
-    const invoke = withIpcErrorHandling(handler);
+    const invoke = withIpcErrorHandling(handler, 'ipc.failed');
     await expect(invoke(trustedEvent)).rejects.toThrow('Untrusted IPC sender.');
 
     setTrustedIpcSender(trustedEvent.sender);
@@ -90,5 +93,55 @@ describe('IPC sender validation', () => {
     }
 
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('propagates expected cancellation without logging a command failure', async () => {
+    const event = createEvent();
+    setTrustedIpcSender(event.sender);
+    const aborted = new DOMException('Canceled', 'AbortError');
+    const log = vi.spyOn(loggerService, 'error');
+    const invoke = withIpcErrorHandling(() => Promise.reject(aborted), 'ipc.failed');
+    await expect(invoke(event)).rejects.toBe(aborted);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it('leaves service-owned errors to the service', async () => {
+    const event = createEvent();
+    setTrustedIpcSender(event.sender);
+    const failure = new Error('Service failure');
+    const log = vi.spyOn(loggerService, 'error');
+
+    await expect(withIpcErrorHandling(() => Promise.reject(failure), null)(event)).rejects.toBe(failure);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it('logs a message write failure and returns a confirmed failure result', async () => {
+    const event = createEvent();
+    setTrustedIpcSender(event.sender);
+    const failure = new Error('Database rejected write');
+    const log = vi.spyOn(loggerService, 'error');
+    handle.mockClear();
+    createMessage.mockRejectedValueOnce(failure);
+    registerMessageHandlers();
+
+    const invoke = handle.mock.calls.find(([channel]) => channel === 'db:createMessage')?.[1];
+    expect(invoke).toBeTypeOf('function');
+    await expect(invoke(event, {})).resolves.toBeNull();
+    expect(log).toHaveBeenCalledExactlyOnceWith('message.save_failed', failure, { operation: 'send' });
+  });
+
+  it('assigns rejected settings writes to their IPC handler', async () => {
+    const event = createEvent();
+    setTrustedIpcSender(event.sender);
+    const failure = new Error('Settings write failed');
+    const log = vi.spyOn(loggerService, 'error');
+    vi.spyOn(appSettingsService, 'updateGeneralSettings').mockRejectedValueOnce(failure);
+    handle.mockClear();
+    registerSettingsHandlers();
+
+    const invoke = handle.mock.calls.find(([channel]) => channel === 'settings:updateGeneral')?.[1];
+    expect(invoke).toBeTypeOf('function');
+    await expect(invoke(event, {})).rejects.toBe(failure);
+    expect(log).toHaveBeenCalledExactlyOnceWith('settings.save_failed', failure);
   });
 });

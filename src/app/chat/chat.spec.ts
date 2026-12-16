@@ -14,6 +14,8 @@ import { sanitizeMarkdown } from '../../utils/sanitize-markdown';
 import { ChatInputComponent } from '../chat-input-component/chat-input-component';
 import { FilePreviewComponent } from '../file-preview-component/file-preview-component';
 import { ChatComponent } from './chat-component';
+import { LoggerService } from '../../services/logger.service';
+import { ElectronInvocationError } from '../../services/electron.service';
 
 describe('ChatComponent', () => {
   let fixture: ComponentFixture<ChatComponent>;
@@ -78,34 +80,38 @@ describe('ChatComponent', () => {
     expect(textarea.style.getPropertyValue('--composer-max-rows')).toBe('5');
   });
 
-  it.each([
-    { contentHeight: 300, clientHeight: 500, scrollTop: 0, visible: false },
-    { contentHeight: 900, clientHeight: 600, scrollTop: 300, visible: false },
-    { contentHeight: 900, clientHeight: 600, scrollTop: 260, visible: false },
-    { contentHeight: 900, clientHeight: 600, scrollTop: 100, visible: true },
-  ])('refreshes the scroll button after a size update: %o', async (dimensions) => {
+  function scrollEvents(): NgScrollReachDrop {
+    return fixture.debugElement.query(By.directive(NgScrollReachDrop)).injector.get(NgScrollReachDrop);
+  }
+
+  it('uses the same 40px threshold for leaving and reaching the bottom', async () => {
+    await renderChat();
+    expect(scrollEvents().reachedBottomOffset()).toBe(40);
+    expect(scrollEvents().droppedBottomOffset()).toBe(40);
+  });
+
+  it.each([true, false])('updates the button on resize when scrollable is %s', async (scrollable) => {
     await renderChat();
     const component = fixture.componentInstance;
     const adapter = component.scrollbar.adapter;
-    vi.spyOn(adapter, 'contentHeight', 'get').mockReturnValue(dimensions.contentHeight);
-    vi.spyOn(adapter, 'clientHeight', 'get').mockReturnValue(dimensions.clientHeight);
-    vi.spyOn(adapter, 'scrollTop', 'get').mockReturnValue(dimensions.scrollTop);
+    vi.spyOn(adapter, 'isVerticallyScrollable').mockReturnValue(scrollable);
     const scrollToBottom = vi.spyOn(component, 'scrollToBottom');
     component.awayFromBottom.set(true);
 
     component.scrollbar.adapter.afterUpdate.emit();
     fixture.detectChanges();
 
-    expect(!!fixture.nativeElement.querySelector('.scroll-bottom-button')).toBe(dimensions.visible);
+    expect(!!fixture.nativeElement.querySelector('.scroll-bottom-button')).toBe(scrollable);
     expect(scrollToBottom).not.toHaveBeenCalled();
   });
 
-  it('keeps following the bottom on size updates when already following it', async () => {
-    await renderChat();
+  it('keeps following the bottom when a supporter replies', async () => {
+    const chat = await renderChat();
     const component = fixture.componentInstance;
     const scrollToBottom = vi.spyOn(component, 'scrollToBottom').mockResolvedValue();
-    component.awayFromBottom.set(false);
 
+    chat.messages.set([createMessage('reply', 'Hello', new Date(), 'supporter')]);
+    fixture.detectChanges();
     component.scrollbar.adapter.afterUpdate.emit();
 
     expect(scrollToBottom).toHaveBeenCalledOnce();
@@ -116,11 +122,8 @@ describe('ChatComponent', () => {
     const chat = await renderChat([createMessage('deleted', 'Delete me', new Date())]);
     const component = fixture.componentInstance;
     const adapter = component.scrollbar.adapter;
-    const reachDrop = fixture.debugElement.query(By.directive(NgScrollReachDrop))
-      .injector.get(NgScrollReachDrop);
-    vi.spyOn(adapter, 'contentHeight', 'get').mockReturnValue(300);
-    vi.spyOn(adapter, 'clientHeight', 'get').mockReturnValue(500);
-    vi.spyOn(adapter, 'scrollTop', 'get').mockReturnValue(0);
+    const reachDrop = scrollEvents();
+    vi.spyOn(adapter, 'isVerticallyScrollable').mockReturnValue(false);
     component.awayFromBottom.set(true);
 
     chat.messages.set([]);
@@ -173,22 +176,28 @@ describe('ChatComponent', () => {
     expect(component.selectedMessages().messages().size).toBe(0);
   });
 
-  it('updates the button from the actual distance while scrolling', async () => {
-    await renderChat();
+  it('preserves the reading position on a reply until the reader reaches the bottom', async () => {
+    const chat = await renderChat();
     const component = fixture.componentInstance;
     const adapter = component.scrollbar.adapter;
-    vi.spyOn(adapter, 'contentHeight', 'get').mockReturnValue(900);
-    vi.spyOn(adapter, 'clientHeight', 'get').mockReturnValue(500);
-    const scrollTop = vi.spyOn(adapter, 'scrollTop', 'get').mockReturnValue(100);
+    const reachDrop = scrollEvents();
+    const scrollToBottom = vi.spyOn(component, 'scrollToBottom').mockResolvedValue();
+    vi.spyOn(adapter, 'isVerticallyScrollable').mockReturnValue(true);
 
-    adapter.viewportElement.dispatchEvent(new Event('scroll'));
+    reachDrop.droppedBottom.emit();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.scroll-bottom-button')).not.toBeNull();
 
-    scrollTop.mockReturnValue(400);
-    adapter.viewportElement.dispatchEvent(new Event('scroll'));
+    chat.messages.set([createMessage('reply', 'Hello', new Date(), 'supporter')]);
+    fixture.detectChanges();
+    adapter.afterUpdate.emit();
+    expect(scrollToBottom).not.toHaveBeenCalled();
+
+    reachDrop.reachedBottom.emit();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.scroll-bottom-button')).toBeNull();
+    adapter.afterUpdate.emit();
+    expect(scrollToBottom).toHaveBeenCalledOnce();
   });
 
   it('sends the message on Enter', async () => {
@@ -300,14 +309,28 @@ describe('ChatComponent', () => {
     const chat = await renderChat();
     const error = new Error('Save failed');
     vi.spyOn(chat, 'onFileSelected').mockRejectedValue(error);
-    const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const logError = vi.spyOn(TestBed.inject(LoggerService), 'error').mockImplementation(() => {});
     try {
       await fixture.componentInstance.openPreviewPage(new File(['hello'], 'hello.txt'));
       fixture.detectChanges();
 
       const sendButton = fixture.nativeElement.querySelector('.send-button') as HTMLButtonElement;
       expect(sendButton.disabled).toBe(true);
-      expect(logError).toHaveBeenCalledWith(error);
+      expect(logError).toHaveBeenCalledWith('ui.attachment_failed', error, { operation: 'save' });
+    } finally {
+      logError.mockRestore();
+    }
+  });
+
+  it('presents an IPC save failure without logging the command again', async () => {
+    const chat = await renderChat();
+    vi.spyOn(chat, 'onFileSelected').mockRejectedValue(new ElectronInvocationError(new Error('Save failed')));
+    const logError = vi.spyOn(TestBed.inject(LoggerService), 'error');
+    try {
+      await fixture.componentInstance.openPreviewPage(new File(['hello'], 'hello.txt'));
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.preview-stage [role="status"]')).not.toBeNull();
+      expect(logError).not.toHaveBeenCalled();
     } finally {
       logError.mockRestore();
     }

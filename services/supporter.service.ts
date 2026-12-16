@@ -1,9 +1,8 @@
 import { dbService, type DbService } from './db.service.js';
 import { randomUUID } from 'crypto';
 import { eq } from 'drizzle-orm';
+import type { Uuid } from '../shared/Uuid.js';
 import { supporters, type SupporterRow } from './drizzle-schema.js';
-
-type Uuid = string;
 
 export interface SupporterPayload {
   id?: Uuid;

@@ -15,6 +15,7 @@ export class FilePreviewComponent implements OnInit {
   file = input.required<File>();
   fileAlt = input<string | undefined>(undefined);
   filePath = input('');
+  failed = input(false);
   initialCaption = input('');
   caption = signal('');
   resolvedFileAlt = computed(() => this.fileAlt() ?? this.file().name);
