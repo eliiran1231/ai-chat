@@ -32,4 +32,11 @@ export function registerAttachmentHandlers(): void {
       attachmentService.readAttachment(request.chatId, request.attachmentID, request.offset),
     ),
   );
+
+  ipcMain.handle(
+    FILE_CHANNELS.filesMetaData,
+    withIpcErrorHandling((event, request: ReadAttachmentRequest) =>
+      attachmentService.getFileMetaData(request.chatId, request.attachmentID),
+    ),
+  );
 }
