@@ -30,7 +30,7 @@ export type AnswerSelectionMode = 'single' | 'multiple';
 export class Question extends Message {
     public possibleAnswers: SyncedSignal<Answer[]> = syncedSignal([]);
     public validatorSpec: SyncedSignal<ValidatorSpec | undefined> = syncedSignal(undefined);
-    public validationErrorMessage: Unsent<Message>  = new Message("Invalid answer. Please try again.") as Unsent<Message>;
+    public validationErrorMessage: Unsent<Message> = new Message("Invalid answer. Please try again.") as Unsent<Message>;
     public answerSelectionMode: SyncedSignal<AnswerSelectionMode> = syncedSignal('single');
 
     constructor(value: string, options?: QuestionOptions) {
@@ -49,7 +49,7 @@ export class Question extends Message {
     setValidator(validator: RegExp | ValidatorSpec, validationErrorMessage?: string | Message) {
         const spec = coerceValidatorSpec(normalizeValidatorSpec(validator))
         spec && this.validatorSpec.set(spec);
-        if(typeof validationErrorMessage === 'string') {
+        if (typeof validationErrorMessage === 'string') {
             this.validationErrorMessage.value.set(validationErrorMessage);
         }
         else this.validationErrorMessage.value.set(validationErrorMessage?.value() ?? "Invalid answer. Please try again.");
@@ -65,19 +65,10 @@ export class Question extends Message {
             ? answers.map(answer => new Answer(answer as string))
             : answers as Answer[];
     }
-    
+
     isAnswerValid(answer: Answer) {
         const validatorSpec = this.validatorSpec();
         const hasAttachment = answer.attachment() !== undefined;
-        if (this.answerSelectionMode() === 'multiple') {
-            const answerValues = answer.value()
-                .split(',')
-                .map(value => value.trim())
-                .filter(Boolean);
-            return !!answerValues.length &&
-                answerValues.every(value => validateValue(value, validatorSpec, hasAttachment));
-        }
-
         return validateValue(answer.value(), validatorSpec, hasAttachment);
     }
 
