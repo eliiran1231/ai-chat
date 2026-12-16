@@ -68,7 +68,7 @@ describe('IPC sender validation', () => {
   });
 
   it('rejects untrusted senders before invoking the handler', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => { });
     const trustedEvent = createEvent();
     const handler = vi.fn();
     const invoke = withIpcErrorHandling(handler, 'ipc.failed');
