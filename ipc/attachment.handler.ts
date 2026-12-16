@@ -35,4 +35,12 @@ export function registerAttachmentHandlers(): void {
       'file.read_failed',
     ),
   );
+
+  ipcMain.handle(
+    FILE_CHANNELS.filesMetaData,
+    withIpcErrorHandling((_event, request: ReadAttachmentRequest) =>
+      attachmentService.getFileMetaData(request.chatId, request.attachmentID),
+      'file.read_failed',
+    ),
+  );
 }

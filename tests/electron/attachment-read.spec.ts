@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -43,6 +43,43 @@ describe('attachment files', () => {
       throw new Error('Refusing cleanup outside the test directory.');
     }
     await rm(root, { recursive: true, force: true });
+  });
+
+  it.each([
+    { name: 'report.pdf', type: 'application/pdf', bytes: new Uint8Array([0, 255, 128]) },
+    { name: 'empty.unknown-extension', type: 'application/octet-stream', bytes: new Uint8Array() },
+  ])('returns the stored file metadata for $name', async ({ name, type, bytes }) => {
+    const filePath = path.join(directory, name);
+    await mkdir(path.join(directory, 'archive'));
+    await writeFile(filePath, bytes);
+    // Make modification time distinct from the file's creation time.
+    await utimes(filePath, 1, 1);
+    const { birthtimeMs } = await stat(filePath);
+
+    await expect(service.getFileMetaData(chatId, attachmentID)).resolves.toEqual({
+      filePath,
+      name,
+      type,
+      size: bytes.byteLength,
+      createdAt: new Date(birthtimeMs).toISOString(),
+    });
+  });
+
+  it('rejects metadata requests with invalid chat or attachment IDs', async () => {
+    await expect(service.getFileMetaData('../outside', attachmentID)).rejects.toThrow(
+      'Invalid chatId',
+    );
+    await expect(service.getFileMetaData(chatId, '../outside')).rejects.toThrow(
+      'Invalid attachmentId',
+    );
+  });
+
+  it('rejects metadata requests for a missing directory or one with no regular file', async () => {
+    await expect(service.getFileMetaData(chatId, randomUUID())).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+    await mkdir(path.join(directory, 'nested'));
+    await expect(service.getFileMetaData(chatId, attachmentID)).rejects.toThrow('no file');
   });
 
   it.each([0, 64 * 1024, 2 * 64 * 1024 + 17])(

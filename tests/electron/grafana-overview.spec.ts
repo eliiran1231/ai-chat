@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { dashboard } from '../../grafana/overview.ts';
+import { dashboard } from '../../grafana/loki/overview.ts';
 
 describe('Grafana overview', () => {
   it('keeps the importable dashboard in sync with the log catalog and generator', () => {
-    const file = new URL('../../grafana/ai-chat-overview.json', import.meta.url);
-    expect(JSON.parse(readFileSync(file, 'utf8')), 'Run node grafana/overview.ts').toEqual(dashboard);
+    const file = new URL('../../grafana/loki/ai-chat-overview.json', import.meta.url);
+    expect(JSON.parse(readFileSync(file, 'utf8')), 'Run node grafana/loki/overview.ts').toEqual(dashboard);
   });
 
   it('keeps panels distinct and within the Grafana grid', () => {

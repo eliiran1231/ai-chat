@@ -7,6 +7,7 @@ import type { ReadChatFileChunk } from '../../shared/files/ReadChatFileChunk';
 import type { ReadAttachmentRequest } from '../../shared/attachments/ReadAttachmentRequest';
 import type { SaveAttachmentRequest } from '../../shared/attachments/SaveAttachmentRequest';
 import { Uuid } from '../../shared/Uuid';
+import { FileMetadata } from '../../shared/files/FileMetadata';
 
 
 @Injectable({ providedIn: 'root' })
@@ -33,7 +34,7 @@ export class AttachmentService {
     return this.electronService.invoke<ListedFile[]>(FILE_CHANNELS.list, chatId);
   }
 
-  async readAttachment(chatId: string, attachmentID: string): Promise<ReadableStream<Uint8Array>> {
+  private async getAttachmentStream(chatId: string, attachmentID: string): Promise<ReadableStream<Uint8Array>> {
     let offset = 0;
     let cancelled = false;
 
@@ -61,5 +62,43 @@ export class AttachmentService {
       // Read only when the consumer requests another chunk.
       { highWaterMark: 0 },
     );
+  }
+
+  async readAttachment(
+    chatId: string,
+    attachmentID: string
+  ): Promise<File> {
+
+    const requestFileMetaData = { chatId, attachmentID }
+    const fileMetaData = await this.electronService.invoke<FileMetadata>(FILE_CHANNELS.filesMetaData, requestFileMetaData)
+    if (!fileMetaData) throw new Error('file meta data not found')
+    const stream = await this.getAttachmentStream(
+      chatId,
+      attachmentID
+    );
+    const reader = stream.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalLength = 0;
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        totalLength += value.byteLength;
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    const result = new Uint8Array(totalLength);
+    let offset = 0;
+    for (const chunk of chunks) {
+      result.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+
+    return new File([result], fileMetaData.name, {
+      type: fileMetaData.type,
+    });
   }
 }

@@ -3,7 +3,9 @@ import type { ListedFile } from '../shared/files/ListedFile.js';
 import type { ReadChatFileChunk } from '../shared/files/ReadChatFileChunk.js';
 import { app } from 'electron';
 import { fileExplorerService } from './file-explorer.service.js';
-import { readdir } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
+import { lookup } from 'mime-types';
+import { FileMetadata } from '../shared/files/FileMetadata.js';
 import { loggerService } from './logger.service.js';
 
 export type AttachmentWritingJob = {
@@ -95,7 +97,7 @@ export class AttachmentService {
     const job = this.writes.get(this.getDirectoryKey(attachmentDirectory));
     if (job) {
       job.controller.abort();
-      await job.completion.catch(() => {});
+      await job.completion.catch(() => { });
       await this.cleanupWritingJob(job);
       return;
     }
@@ -114,7 +116,7 @@ export class AttachmentService {
       .filter(([attachmentKey]) => path.dirname(attachmentKey) === key)
       .map(([, job]) => job);
     // Let each write settle and join any cleanup that started before this one.
-    const cleanup = Promise.all(jobs.map((job) => job.cleanup ?? job.completion.catch(() => {})))
+    const cleanup = Promise.all(jobs.map((job) => job.cleanup ?? job.completion.catch(() => { })))
       .then(() => fileExplorerService.deleteDirectory(directory))
       .catch((error) => loggerService.error('attachment.delete_failed', error, { operation: 'delete' }))
       .finally(() => {
@@ -147,6 +149,26 @@ export class AttachmentService {
     const file = entries.find((entry) => entry.isFile());
     if (!file) throw new Error('Attachment file not found.');
     return fileExplorerService.readFile(path.join(attachmentDirectory, file.name), offset);
+  }
+
+  async getFileMetaData(chatId: string, attachmentID: string): Promise<FileMetadata> {
+    const attachmentDirectory = this.getAttachmentDirectory(chatId, attachmentID);
+    const entries = await readdir(attachmentDirectory, { withFileTypes: true });
+    const file = entries.find((entry) => entry.isFile());
+    if (!file) throw new Error('no file')
+    const filePath = path.join(
+      attachmentDirectory,
+      file.name
+    );
+    const stats = await stat(filePath);
+
+    return {
+      filePath,
+      name: file.name,
+      type: lookup(file.name) || 'application/octet-stream',
+      size: stats.size,
+      createdAt: new Date(stats.birthtimeMs).toISOString()
+    };
   }
 }
 

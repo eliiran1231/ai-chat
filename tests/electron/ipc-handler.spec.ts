@@ -1,5 +1,8 @@
 import type { IpcMainInvokeEvent } from 'electron';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, describe, expect, it, vi } from 'vitest';
+import { registerAttachmentHandlers } from '../../ipc/attachment.handler.ts';
+import { attachmentService } from '../../services/attachment.service.js';
+import { FILE_CHANNELS } from '../../shared/files/Constants.ts';
 import {
   rendererEntryUrl,
   setTrustedIpcSender,
@@ -13,6 +16,9 @@ import { appSettingsService } from '../../services/app-settings.service.js';
 const { handle, createMessage } = vi.hoisted(() => ({ handle: vi.fn(), createMessage: vi.fn() }));
 vi.mock('electron', () => ({ ipcMain: { handle } }));
 vi.mock('../../services/message.service.js', () => ({ messageService: { createMessage } }));
+vi.mock('../../services/attachment.service.js', () => ({
+  attachmentService: { getFileMetaData: vi.fn() },
+}));
 
 function createEvent(url = rendererEntryUrl): IpcMainInvokeEvent {
   const frame = { url };
@@ -34,8 +40,35 @@ describe('IPC sender validation', () => {
     expect(handler).toHaveBeenCalledExactlyOnceWith(event, 'result');
   });
 
+  it('routes attachment metadata requests only for the trusted renderer', async () => {
+    registerAttachmentHandlers();
+    const invoke = handle.mock.calls.find(
+      ([channel]) => channel === FILE_CHANNELS.filesMetaData,
+    )?.[1];
+    assert.isDefined(invoke);
+    const event = createEvent();
+    setTrustedIpcSender(event.sender);
+    const request = { chatId: 'chat-id', attachmentID: 'attachment-id' };
+    const metadata = {
+      filePath: 'attachments/chat-id/attachment-id/report.pdf',
+      name: 'report.pdf',
+      type: 'application/pdf',
+      size: 42,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    };
+    vi.mocked(attachmentService.getFileMetaData).mockResolvedValue(metadata);
+
+    await expect(invoke(createEvent(), request)).rejects.toThrow('Untrusted IPC sender.');
+    expect(attachmentService.getFileMetaData).not.toHaveBeenCalled();
+    await expect(invoke(event, request)).resolves.toEqual(metadata);
+    expect(attachmentService.getFileMetaData).toHaveBeenCalledExactlyOnceWith(
+      request.chatId,
+      request.attachmentID,
+    );
+  });
+
   it('rejects untrusted senders before invoking the handler', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => { });
     const trustedEvent = createEvent();
     const handler = vi.fn();
     const invoke = withIpcErrorHandling(handler, 'ipc.failed');
