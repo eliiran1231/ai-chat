@@ -21,7 +21,7 @@ export class Agent {
     lastQuestion?: Question;
     lastMessage?: Message;
     readonly SEPARATOR: string = ', ';
-    readonly SERIALIZEDֹֹֹֹֹֹֹֹֹֹֹ_SEPARATOR: string = '\u201A ';
+    readonly SERIALIZED_SEPARATOR: string = '\u201A ';
     private onMessageDeletedHandler?: Subscription;
     private onMessageEditedHandler?: Subscription;
     private onBatchDeletedHandler?: Subscription;
@@ -151,7 +151,7 @@ export class Agent {
         }
 
         return new Answer(answers.map(answer =>
-            answer.value().replaceAll(this.SEPARATOR, this.SERIALIZEDֹֹֹֹֹֹֹֹֹֹֹ_SEPARATOR)).join(this.SEPARATOR)
+            answer.value().replaceAll(this.SEPARATOR, this.SERIALIZED_SEPARATOR)).join(this.SEPARATOR)
         );
     }
 
